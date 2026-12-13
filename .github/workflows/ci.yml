@@ -5,10 +5,11 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   test:
-    name: Test & Verify (Python ${{ matrix.python-version }})
+    name: Test & Conformance (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
 
     strategy:
@@ -16,7 +17,6 @@ jobs:
       matrix:
         python-version: ["3.10", "3.11", "3.12"]
 
-    # Inyectamos PYTHONPATH para que las importaciones locales de src/ funcionen siempre
     env:
       PYTHONPATH: .
 
@@ -36,10 +36,75 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         pip install pytest
 
-    - name: Run unit test suite
+    - name: Run unit and regression test suite
       run: |
         python -m pytest tests/ -v --disable-warnings
 
-    - name: Smoke test (Auditor Interface)
+    - name: Validate FIPS 203 & FIPS 204 KAT conformance
+      run: |
+        python scripts/validate_kat.py
+
+    - name: Run positive-control detection benchmark
+      run: |
+        python scripts/run_positive_controls.py --mode fast_demo --no-export
+
+    - name: Smoke test & clean working tree check
       run: |
         python -c "import auditor; print('Auditor module loaded successfully')"
+        test -z "$(git status --porcelain)"
+
+  e2e-rebuild:
+    name: E2E Fast Demo & Trace Smoke Test (Python 3.12)
+    runs-on: ubuntu-latest
+
+    env:
+      PYTHONPATH: .
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        pip install pytest
+
+    - name: Run full end-to-end fast_demo rebuild
+      run: |
+        python scripts/rebuild_all.py --mode fast_demo
+
+    - name: Verify generated summary and positive-control integrity
+      run: |
+        python - <<'EOF'
+        import pandas as pd
+        from pathlib import Path
+
+        summary_lines = Path('results/summary_report.md').read_text(encoding='utf-8').splitlines()
+        exp_rows = [ln for ln in summary_lines if ln.startswith('| **')]
+        assert len(exp_rows) == 23, f'Expected 23 summary rows, got {len(exp_rows)}'
+
+        pc_df = pd.read_csv('results/positive_controls_table.csv')
+        assert len(pc_df) == 8, f'Expected 8 positive-control rows, got {len(pc_df)}'
+        assert pc_df['outcome_matches'].all(), 'Not all positive controls matched expected outcome'
+        print(f'Verified {len(exp_rows)} M=23 summary rows and {len(pc_df)} positive controls (100% match).')
+        EOF
+
+    - name: Smoke-test external trace auditor CLI
+      run: |
+        python scripts/audit_trace.py --generate-sample /tmp/sample_trace.json
+        python scripts/audit_trace.py --input /tmp/sample_trace.json --n-permutations 100 --fail-on-leakage
+        rm -f /tmp/sample_trace.json
+
+    - name: Upload fast_demo results artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: fast-demo-results
+        path: results/
+        if-no-files-found: error

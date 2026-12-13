@@ -41,16 +41,20 @@ pqc-statistical-auditor/
 │   └── module_lwe/              # Kyber512, Kyber768, Kyber1024 y KyberTransformAuditor
 ├── transformations/             # Operaciones reales Kyber y ML-DSA (compresión, redondeo, hints)
 │   └── dsa/                     # Módulos de auditoría FIPS 204 (decompose, power2round, hint)
-├── tests/                       # Suite de pruebas unitarias y de regresión (39 tests)
+├── tests/                       # Suite de pruebas unitarias, regresión y controles (52 tests)
 ├── docs/                        # Documentación teórica y metodológica
 ├── paper/                       # Manuscrito principal en Markdown (main.md)
 ├── results/                     # Datasets CSV y reporte consolidado generados al ejecutar
 ├── config/                      # Configuración centralizada YAML (default.yaml)
-├── scripts/                     # Scripts auxiliares de reconstrucción y limpieza
+├── scripts/                     # Scripts de reconstrucción, controles, trazas y conformidad KAT
 │   ├── clean_results.py
-│   └── rebuild_all.py
-├── run_all_experiments.py       # Punto de entrada único para los experimentos
-├── auditor.py                   # Interfaz principal de auditoría estadística
+│   ├── rebuild_all.py
+│   ├── run_positive_controls.py
+│   ├── audit_trace.py
+│   └── validate_kat.py
+├── .github/workflows/ci.yml     # CI multi-versión (Python 3.10-3.12), KAT, controles y E2E
+├── run_all_experiments.py       # Punto de entrada único para los experimentos (M=23)
+├── auditor.py                   # Interfaz principal de auditoría, trazas y validación KAT
 ├── README.md
 ├── README_ENG.md
 ├── CHANGELOG.md
@@ -73,21 +77,45 @@ pip install -r requirements.txt
 
 ## 4. Ejecución y Reproducibilidad
 
-### Reproducción Automatizada Completa Desde Cero
-Para limpiar resultados previos, ejecutar la suite de pruebas unitarias, correr todos los experimentos y regenerar los CSVs e informes:
+### Reproducción Automatizada Completa Desde Cero (5 pasos)
+Para limpiar resultados previos, ejecutar los 52 tests, validar conformidad KAT FIPS 203/204, verificar controles positivos, correr el pipeline completo ($M=23$) y regenerar los 5 artefactos:
 
 ```bash
-python scripts/rebuild_all.py
+python scripts/rebuild_all.py --mode fast_demo   # o --mode full_paper
+```
+
+### Benchmark de Controles Positivos y Curva de Potencia
+Valida la sensibilidad del auditor frente a 6 fallos criptográficos inyectados (colapso de subgrupo, fuga LSB en `Compress_4`, omisión de rechazo ML-DSA, fugas de signo/pista en `Decompose`/`Power2Round`/`MakeHint`) y 2 controles negativos emparejados:
+
+```bash
+python scripts/run_positive_controls.py --mode fast_demo --power-curve
+```
+
+### Auditoría de Trazas Externas Reales (`.json`, `.csv`, `.npz`, hex FIPS 203)
+Permite ingestar trazas generadas por implementaciones externas (`pq-crystals`, `liboqs` o bancos propios):
+
+```bash
+python scripts/audit_trace.py --input ruta/a/trazas_o_archivo.json --unpack-d 10 --fail-on-leakage
+```
+
+### Validación Determinista NIST FIPS 203 / FIPS 204 y Vectores ACVP
+Verifica aritmética racional exacta (`Compress_d`/`Decompress_d`, `ByteEncode_d`/`ByteDecode_d`, `SamplePolyCBD`, anillo negacíclico y `Power2Round`/`Decompose`/`MakeHint`/`UseHint`):
+
+```bash
+python scripts/validate_kat.py [--acvp-json vectores_acvp.json]
 ```
 
 ### Invocación de la Auditoría Estadística Directa
-Para auditar una transformación concreta desde la interfaz de auditoría:
-
 ```python
-from auditor import analyze_scheme
+from auditor import analyze_scheme, audit_trace, run_positive_controls, validate_kat
 
 # Auditoría de compresión d=10 en Kyber512
 analyze_scheme(scheme="Kyber512", transformation="compression", parameters={"d": 10})
+
+# Validación KAT y benchmark de controles positivos
+validate_kat()
+run_positive_controls(mode="fast_demo")
+audit_trace("mi_traza.json", unpack_d=10)
 ```
 
 ---
@@ -97,6 +125,7 @@ analyze_scheme(scheme="Kyber512", transformation="compression", parameters={"d":
 - `final_table.csv`: Dataset unificado de experimentos LWE y proyecciones $Z_q \to Z_m$.
 - `kyber_transform_table.csv`: Dataset de auditoría de transformaciones reales en Kyber512 (Exp T–W).
 - `dsa_transform_table.csv`: Dataset unificado de auditoría para las transformaciones en ML-DSA (FIPS 204).
+- `positive_controls_table.csv`: Resultados del benchmark de 6 controles positivos con fallas inyectadas y 2 controles negativos limpios (`TPR`, `FPR`, BH-FDR).
 - `summary_report.md`: Reporte ejecutivo consolidado (BH-FDR sobre $M = 23$ hipótesis).
 
 ### Resultados de Auditoría ML-DSA (FIPS 204) — Muestra $N = 500,000$ ($B = 256$, $P = 500$)
