@@ -41,20 +41,26 @@ pqc-statistical-auditor/
 │   └── module_lwe/              # Kyber512, Kyber768, Kyber1024, and KyberTransformAuditor
 ├── transformations/             # Real Kyber and ML-DSA operations (compression, rounding, hints)
 │   └── dsa/                     # FIPS 204 audit modules (decompose, power2round, hint)
-├── tests/                       # Automated unit, regression, and control tests (52 tests)
+├── tests/                       # Automated unit, regression, control, and timing tests (62 tests)
 ├── docs/                        # Theoretical and methodological documentation
 ├── paper/                       # Main manuscript in Markdown (main.md)
 ├── results/                     # Generated CSV datasets and consolidated summary report
 ├── config/                      # Centralized YAML configuration (default.yaml)
-├── scripts/                     # Utility scripts for rebuild, controls, traces, and KATs
+├── c_harness/                   # Real C99 implementation (Barrett CT vs vulnerable) & rdtscp bench
+│   ├── pqc_ops.h
+│   ├── pqc_ops.c
+│   ├── pqc_timing_bench.c
+│   └── Makefile
+├── scripts/                     # Utility scripts for rebuild, controls, traces, KATs, and timing
 │   ├── clean_results.py
 │   ├── rebuild_all.py
 │   ├── run_positive_controls.py
 │   ├── audit_trace.py
+│   ├── audit_timing.py
 │   └── validate_kat.py
-├── .github/workflows/ci.yml     # Multi-version CI (Python 3.10-3.12), KAT, controls & E2E
+├── .github/workflows/ci.yml     # Multi-version CI (Python 3.10-3.12), KAT, controls, timing & E2E
 ├── run_all_experiments.py       # Single entry point for experiments (M=23)
-├── auditor.py                   # Main audit, external trace, and KAT validation interface
+├── auditor.py                   # Main audit, external trace, KAT, and TVLA timing interface
 ├── README.md                    # Spanish README
 ├── README_ENG.md                # English README
 ├── CHANGELOG.md
@@ -78,7 +84,7 @@ pip install -r requirements.txt
 ## 4. Execution & Reproducibility
 
 ### Full Automated Rebuild From Scratch (5 steps)
-To clean previous results, run all 52 tests, verify FIPS 203/204 KAT conformance, validate positive controls, execute the full $M=23$ pipeline, and verify all 5 artifacts:
+To clean previous results, run all 62 tests, verify FIPS 203/204 KAT conformance, validate positive controls and TVLA synthetic timing controls, execute the full $M=23$ pipeline, and verify all 5 artifacts:
 
 ```bash
 python scripts/rebuild_all.py --mode fast_demo   # or --mode full_paper
@@ -90,6 +96,21 @@ Validates auditor sensitivity against 6 injected cryptographic bugs (subgroup co
 ```bash
 python scripts/run_positive_controls.py --mode fast_demo --power-curve
 ```
+
+### Timing Side-Channel Audit (TVLA / *dudect*) & Real C Implementation Harness
+Measures real CPU cycles in C99 (`rdtscp` on `x86_64`, `CLOCK_MONOTONIC` fallback) comparing branchless constant-time Barrett implementations against vulnerable variants (KyberSlash-style restoring division and data-dependent branch loops) via multi-percentile Welch $t$-tests, Kolmogorov-Smirnov, and permutation Mutual Information:
+
+```bash
+# Deterministic synthetic timing controls with OS interrupt spikes (+4000 cycles)
+python scripts/audit_timing.py --synthetic-controls
+
+# Compile, cross-check KAT parity, and run live TVLA benchmark on C harness
+python scripts/audit_timing.py --c-harness --operation all --samples 10000 --reps 64
+
+# Audit an external latency file or directory (.csv / .json / .npz)
+python scripts/audit_timing.py --input path/to/timing_trace.csv --fail-on-leakage
+```
+> *Note*: On dedicated bare-metal hardware, pass `--strict-ct` to also enforce strict `PASS` on `ct` variants; on shared CI runners with hypervisor jitter, CI hard-gates enforce exact C-vs-FIPS KAT parity, deterministic synthetic controls, and clear detection of `vuln` implementations.
 
 ### External Trace Audit (`.json`, `.csv`, `.npz`, hex FIPS 203)
 Audits secret-observation traces exported by external implementations (`pq-crystals`, `liboqs`, or custom harnesses):
@@ -107,15 +128,26 @@ python scripts/validate_kat.py [--acvp-json acvp_vectors.json]
 
 ### Direct Statistical Audit Invocation
 ```python
-from auditor import analyze_scheme, audit_trace, run_positive_controls, validate_kat
+from auditor import (
+    analyze_scheme,
+    audit_trace,
+    run_positive_controls,
+    validate_kat,
+    audit_timing,
+    run_timing_controls,
+    validate_c_harness_kat,
+)
 
 # Compression audit (d=10) on Kyber512
 analyze_scheme(scheme="Kyber512", transformation="compression", parameters={"d": 10})
 
-# KAT validation, positive controls, and external trace audit
+# KAT validation, positive controls, external traces, and TVLA timing/C harness checks
 validate_kat()
 run_positive_controls(mode="fast_demo")
 audit_trace("my_trace.json", unpack_d=10)
+validate_c_harness_kat()
+run_timing_controls()
+audit_timing("my_timing_trace.csv")
 ```
 
 ---
@@ -145,10 +177,10 @@ audit_trace("my_trace.json", unpack_d=10)
 
 - **DOES Prove**:
   - Modular projections with $\gcd(q, m) = 1$ destroy the observable statistical structure of the noise under the structural independence condition ($e \bmod m \perp\!\!\!\perp -k q \bmod m$) verified with probability $\ge 1 - 2\eta/q$ (negligible, $10^{-3}$ to $10^{-7}$ depending on the scheme, for $s \ne 0$) via modular boundary decoupling (see Section 4.2 of the paper).
-  - Real implementation transformations of compression, rounding, decomposition, and hint generation in Kyber (FIPS 203) and ML-DSA (FIPS 204) preserve high uniformity and afford no statistical advantage to an adversary.
+  - Real implementation transformations of compression, rounding, decomposition, and hint generation in Kyber (FIPS 203) and ML-DSA (FIPS 204) preserve high uniformity and afford no statistical advantage to an adversary, while the TVLA/*dudect* timing engine separates constant-time C implementations from vulnerable timing variants in real CPU cycles.
 - **DOES NOT Prove**:
   - Any cryptographic security break or key recovery vulnerability in standardized ML-KEM / Kyber (FIPS 203) or ML-DSA / Dilithium (FIPS 204).
-  - Physical side-channel vulnerabilities (SPA/DPA) outside the data-level statistical noise model.
+  - Physical power/EM side-channel vulnerabilities (SPA/DPA) or full end-to-end protocol auditing across complete NTT/KeyGen/Encaps/Decaps/Sign loops.
 
 ---
 

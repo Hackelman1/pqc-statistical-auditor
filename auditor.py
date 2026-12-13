@@ -176,6 +176,31 @@ class SchemeAuditor:
 
         return run_kat_validation(acvp_json_path=acvp_json_path)
 
+    @classmethod
+    def audit_timing(cls, path: str, **kwargs: Any) -> Dict[str, Any]:
+        """Audita un archivo o directorio de trazas temporales TVLA/dudect."""
+        from pathlib import Path
+        from src.timing_auditor import audit_timing_trace_file, audit_timing_directory
+
+        target = Path(path)
+        if target.is_dir():
+            return audit_timing_directory(target, **kwargs)
+        return audit_timing_trace_file(target, **kwargs)
+
+    @classmethod
+    def run_timing_controls(cls, **kwargs: Any) -> Dict[str, Any]:
+        """Ejecuta los controles sintéticos deterministas TVLA/dudect."""
+        from src.timing_auditor import run_timing_synthetic_controls
+
+        return run_timing_synthetic_controls(**kwargs)
+
+    @classmethod
+    def validate_c_harness_kat(cls, **kwargs: Any) -> Dict[str, Any]:
+        """Compila y valida la equivalencia bit a bit del harness C frente a FIPS 203 y 204."""
+        from src.timing_auditor import validate_c_harness_kat
+
+        return validate_c_harness_kat(**kwargs)
+
 
 def analyze_scheme(scheme: str = "Kyber512", transformation: str = "projection", 
                    modulus: int = 6, parameters: Optional[Dict[str, Any]] = None) -> str:
@@ -200,3 +225,18 @@ def run_positive_controls(mode: str = "fast_demo", **kwargs: Any) -> Dict[str, A
 def validate_kat(acvp_json_path: Optional[str] = None) -> Dict[str, Any]:
     """Punto de entrada rápido para la validación determinista FIPS 203 / FIPS 204."""
     return SchemeAuditor.validate_kat(acvp_json_path=acvp_json_path)
+
+
+def audit_timing(path: str, **kwargs: Any) -> Dict[str, Any]:
+    """Punto de entrada rápido para auditar trazas temporales TVLA/dudect."""
+    return SchemeAuditor.audit_timing(path=path, **kwargs)
+
+
+def run_timing_controls(**kwargs: Any) -> Dict[str, Any]:
+    """Punto de entrada rápido para controles sintéticos temporales TVLA."""
+    return SchemeAuditor.run_timing_controls(**kwargs)
+
+
+def validate_c_harness_kat(**kwargs: Any) -> Dict[str, Any]:
+    """Punto de entrada rápido para validación KAT del harness C."""
+    return SchemeAuditor.validate_c_harness_kat(**kwargs)

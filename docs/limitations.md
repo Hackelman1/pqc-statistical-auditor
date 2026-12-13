@@ -34,14 +34,14 @@
    - La estimación de información mutua $I(S; \text{Salida})$ sobre $B = 256$ binios fija la densidad muestral $N / K_{XY} \ge 217.0$ ($N = 500,000$) y utiliza la corrección exacta en bits:
      $$\text{Bias}_{\text{MM}} = \frac{K_{XY} - K_X - K_Y + 1}{2 N \ln 2}$$
 
-5. **Modelo Estadístico de Datos vs. Trazas Externas y Análisis Físico**:
-   - El framework soporta ahora **ingesta de trazas externas reales** (`.json`, `.csv`, `.npz` y payloads hexadecimales FIPS 203 mediante `src/trace_auditor.py`) y **validación determinista de conformidad NIST FIPS 203 / FIPS 204** (`src/kat_validator.py`), así como calibración empírica de potencia mediante controles positivos (`src/positive_controls.py`).
-   - No obstante, el análisis sigue restringido al dominio numérico de salidas/trazas observables: no sustituye una auditoría formal de tiempo constante en ensamblador/C/AVX2 ni evalúa ataques físicos de canal lateral (consumo DPA/SPA o radiación electromagnética).
+5. **Modelo Estadístico, Trazas Externas, Canal Temporal TVLA y Alcance Físico**:
+   - El framework incorpora **ingesta de trazas externas** (`.json`, `.csv`, `.npz` y payloads hexadecimales FIPS 203 mediante `src/trace_auditor.py`), **validación determinista NIST FIPS 203 / FIPS 204** (`src/kat_validator.py`), **controles positivos de potencia** (`src/positive_controls.py`), y **auditoría de canal lateral temporal estilo TVLA/*dudect*** (`src/timing_auditor.py` + `c_harness/` con implementaciones C99 constante vs vulnerable medidas mediante `rdtscp`).
+   - No obstante, el análisis temporal evalúa primitivas aritméticas aisladas (`Compress_d`, `Decompose`) en ciclos de CPU y no cubre canales laterales físicos de consumo/radiación electromagnética (SPA/DPA), inyección física de fallos ni auditoría completa de protocolos KeyGen/Encaps/Decaps/Sign en librerías externas completas.
 
 ---
 
 ## 3. Declaración de Integridad Metodológica
 
-El objetivo exclusivo de este framework es proporcionar una **caracterización rigurosa y reproducible de la física probabilística del envoltorio modular** en proyecciones LWE y auditorías estadísticas (sintéticas o de trazas externas) y de conformidad aritmética en ML-KEM (FIPS 203) y ML-DSA (FIPS 204), estableciendo el límite matemático exacto entre proyecciones que conservan estructura y proyecciones que uniformizan el ruido.
+El objetivo exclusivo de este framework es proporcionar una **caracterización rigurosa y reproducible de la física probabilística del envoltorio modular** en proyecciones LWE junto con auditorías estadísticas reproducibles (datos, trazas externas y tiempo de ejecución TVLA) y conformidad aritmética en ML-KEM (FIPS 203) y ML-DSA (FIPS 204), estableciendo con honestidad científica qué cubren y qué no cubren sus pruebas.
 
 
