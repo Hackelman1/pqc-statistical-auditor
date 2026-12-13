@@ -21,7 +21,7 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 ### Cambiado
 - **Corrección Analítica de Miller-Madow**: Unificación del factor $\ln 2$ en el denominador para expresar el sesgo estrictamente en bits: $\text{Bias}_{\text{MM}} = (K_{XY} - K_X - K_Y + 1) / (2 N \ln 2)$.
 - **Eliminación del Sesgo de Jensen**: Eliminación del recorte prematuro `max(0, ...)` sobre la distribución nula durante el bucle de permutaciones, garantizando una comparación estocástica neutral.
-- **Homogeneización de Autoría y Metadatos**: Actualización unificada del autor a Ricardo Peinador en `paper/main.md`, `CITATION.cff`, `README.md` y archivos de documentación interna en `docs/`.
+- **Homogeneización de Autoría y Metadatos**: Actualización unificada del autor a Hackelman en `paper/main.md`, `CITATION.cff`, `README.md` y archivos de documentación interna en `docs/`.
 - **Estructura del Proyecto**: Repositorio renombrado oficialmente a `pqc-statistical-auditor`.
 
 ### Corregido

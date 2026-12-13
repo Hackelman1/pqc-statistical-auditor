@@ -1,7 +1,7 @@
 # Limitaciones Explícitas y Alcance Criptográfico del Framework (v2.0.0)
 
 **Proyecto:** `pqc-statistical-auditor`  
-**Autor:** Ricardo Peinador  
+**Autor:** Hackelman  
 **Versión:** 2.0.0  
 
 ---
