@@ -24,7 +24,7 @@
    - Para dimensiones prácticas (ej. Kyber-512/768/1024 con $n = 256$), la enumeración exhaustiva es computacionalmente intratable ($6^{256} \approx 10^{199}$ candidatos).
 
 2. **Criterio de Independencia Condicional**:
-   - El Teorema de Contracción Condicional de la convolución circular $P(e_{\text{effective}}) = P_e \circledast P_{kq}$ requiere la condición estocástica $e \bmod m \perp\!\!\!\perp k q \bmod m$, la cual en los esquemas prácticos es garantizada por el término de enmascaramiento de alta entropía $A s \bmod q$.
+   - El Teorema de Contracción Condicional de la convolución circular $P(e_{\text{effective}}) = P_e \circledast P_{-kq}$ requiere la condición estocástica $e \bmod m \perp\!\!\!\perp -k q \bmod m$, la cual para $q$ primo y $s \ne 0$ se garantiza salvo probabilidad de frontera $2\eta/q$ por la uniformidad exacta de $A s \bmod q$.
 
 3. **Agregación Bonferroni Interna y Control Global BH-FDR ($M = 23$)**:
    - Para barridos paramétricos ($K$ subconfiguraciones), los $p$-valores se agregan mediante Bonferroni interno ($\tilde{p}_m = \min(K_m \cdot p_{\min}, 1.0)$) garantizando $P(\tilde{p} \le t) \le t$ bajo $\mathbb{H}_0$.

@@ -37,13 +37,13 @@ El tamaño del subgrupo generado por $q$ en $\mathbb{Z}_m$ viene dado por:
 $$|G(q,m)| = |\langle q \rangle| = \frac{m}{\gcd(q, m)}$$
 
 ### Teorema de Enmascaramiento y Convolución Uniforme
-La distribución del ruido efectivo $P(e_{\text{efectivo}})$ es el resultado de la convolución circular entre la PMF del ruido original proyectado $P(e \bmod m)$ y la PMF del término de envoltorio $P(k q \bmod m)$:
-$$P(e_{\text{efectivo}}) = P(e \bmod m) \circledast P(k q \bmod m)$$
+Bajo independencia condicional entre $e \bmod m$ y $-k q \bmod m$ (cota de acoplamiento $\le 2\eta/q$ cuando $s \ne 0$), la distribución del ruido efectivo $P(e_{\text{efectivo}})$ viene dada por la convolución circular entre la PMF del ruido original proyectado $P(e \bmod m)$ y la PMF del término de envoltorio $P(-k q \bmod m)$:
+$$P(e_{\text{efectivo}}) = P(e \bmod m) \circledast P(-k q \bmod m)$$
 
 1. **Caso $\gcd(q, m) = 1$ (Subgrupo Total $|G(q,m)| = m$)**:
    - $q$ es un generador de $\mathbb{Z}_m$, por lo que $G(q,m) = \mathbb{Z}_m$.
-   - El término de envoltorio $k q \bmod m$ puede recorrer la totalidad de las $m$ clases de equivalencia de $\mathbb{Z}_m$.
-   - Si la distribución de $A s \bmod q$ es uniforme en $\mathbb{Z}_q$, $k q \bmod m$ actúa como una máscara aleatoria uniforme tipo *one-time pad*, forzando que la convolución converja a la distribución uniforme exacta:
+   - El término de envoltorio $-k q \bmod m$ puede recorrer la totalidad de las $m$ clases de equivalencia de $\mathbb{Z}_m$.
+   - Si la distribución de $A s \bmod q$ es uniforme en $\mathbb{Z}_q$ y $-k q \bmod m$ se distribuye uniformemente en $\mathbb{Z}_m$, actúa como una máscara aleatoria uniforme tipo *one-time pad*, forzando que la convolución converja a la distribución uniforme exacta:
      $$P(e_{\text{efectivo}}) \equiv U(\mathbb{Z}_m)$$
    - **Consecuencia**: Toda ventaja bayesiana del atacante ideal se destruye, e $I(S_m; B_m \mid A_m) = 0$ bits.
 

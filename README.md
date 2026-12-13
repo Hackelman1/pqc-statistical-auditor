@@ -13,21 +13,21 @@ Release oficial v2.0.0 del framework teórico y experimental para el análisis d
 
 ## 1. Alcance y Descubrimientos Clave
 
-1. **Teorema de Uniformización Modular en LWE (Teorema Matemático Condicional)**: Cota contractiva de distancia estadística mediante convolución circular, sujeta a la condición de independencia estructural ($e \bmod m \perp\!\!\!\perp k q \bmod m$) verificada con probabilidad $\ge 1 - 2\eta/q$ (despreciable, $10^{-3}$ a $10^{-7}$ según el esquema) por desacoplamiento en la frontera de envolvente modular (ver Sección 4.2 del paper):
-   $$\delta(P(e_{\text{effective}}), U(\mathbb{Z}_m)) \le \delta(P(k q \bmod m), U(\mathbb{Z}_m))$$
+1. **Teorema de Uniformización Modular en LWE (Teorema Matemático Condicional)**: Cota contractiva de distancia estadística mediante convolución circular, sujeta a la condición de independencia estructural ($e \bmod m \perp\!\!\!\perp -k q \bmod m$) verificada con probabilidad $\ge 1 - 2\eta/q$ (despreciable, $10^{-3}$ a $10^{-7}$ según el esquema, para $s \ne 0$) por desacoplamiento en la frontera de envolvente modular (ver Sección 4.2 del paper):
+   $$\delta(P(e_{\text{effective}}), U(\mathbb{Z}_m)) \le \delta(P(-k q \bmod m), U(\mathbb{Z}_m))$$
 2. **Criterios Algebraicos**: La uniformización completa del ruido efectivo exige $\gcd(q, m) = 1$ y dispersión suficiente del término de envolvente modular $k = \lfloor (A s + e)/q \rfloor \bmod m$.
-3. **Prueba Sin Ruido ($e=0$)**: Demostración matemática condicional y empírica de que la uniformización es producida intrínsecamente por el término de envolvente $k$, independientemente de la magnitud de $e$, bajo la condición de independencia estructural ($e \bmod m \perp\!\!\!\perp k q \bmod m$).
+3. **Prueba Sin Ruido ($e=0$)**: Demostración matemática condicional y empírica de que la uniformización es producida intrínsecamente por el término de envolvente $k$, independientemente de la magnitud de $e$, bajo la condición de independencia estructural ($e \bmod m \perp\!\!\!\perp -k q \bmod m$).
 4. **Auditoría de Transformaciones Reales en ML-KEM / Kyber (FIPS 203)**:
    - Compresión ($\text{Compress}_d$) y Descompresión ($\text{Decompress}_d$).
    - Ruido por error de redondeo *round-trip*.
    - Reducción modular real e imprecisa (`exact` vs `biased`).
    - Empaquetamiento de bits/bytes (`coefficient_pack/unpack`).
-   - **Conclusión de Auditoría**: Las transformaciones de implementación preservan la independencia estadística del ruido y no filtran información mutua sobre el secreto ($I(S; \text{Salida}) \approx 0.0000$ bits).
-   - *Nota metodológica*: a diferencia de `Decompose`/`Power2Round` en ML-DSA, las transformaciones de Kyber operan sobre espacios de estados nativamente acotados ($\le 2^{10}$ estados), por lo que $N \gg K_{XY}$ se satisface sin necesidad de agrupamiento en binios, test de permutación ni corrección BH-FDR.
+   - **Conclusión de Auditoría**: Las transformaciones de implementación preservan la independencia estadística del ruido y no filtran información mutua sobre el secreto ($I_{\text{MM}}(S; \text{Salida}) \le 0.00025$ bits).
+   - *Nota metodológica*: aunque las transformaciones de Kyber operan sobre espacios de estados nativamente acotados ($\le 2^{10}$ estados) que satisfacen $N \gg K_{XY}$ (con agrupamiento adaptativo a $B=256$ cuando es necesario), los Experimentos T–W ejecutan tests de permutación ($P = 500$ en `full_paper`) con corrección Miller-Madow y participan en el pool global $M = 23$ de control BH-FDR.
 5. **Auditoría de Funciones de Redondeo, Descomposición y Pistas en ML-DSA / Dilithium (FIPS 204)**:
-   - **`Decompose`**: Verificación empírica de que el residuo de parte baja $r_0 \in [-\gamma_2, \gamma_2]$ generado durante la firma no filtra información sobre la clave secreta $S_1$ ($I(S_1; r_0) = 0.000000$ bits) para todos los niveles de seguridad.
-   - **`Power2Round`**: Demostración de que el residuo truncado de la clave pública $t_0 \in [-4095, 4096]$ ($d=13$) actúa como ruido discreto uniforme de $13$ bits, sin revelar información mutua apreciable respecto a $S_1$ ni $S_2$ ($I(S; t_0) \le 0.0031$ bits) y superando la prueba de ajuste de Chi-Cuadrado ($\chi^2 p\text{-valor} > 0.57$).
-   - **`MakeHint` / `UseHint`**: Verificación de que los vectores binarios de pistas $h \in \{0, 1\}^K$ transmitidos públicamente en las firmas digitales no filtran información mutua sobre las claves secretas ($I(S_1; h) = I(S_2; h) = 0.000000$ bits) y presentan una distribución espacial homogénea ($\chi^2 p\text{-valor} > 0.69$).
+   - **`Decompose`**: Verificación empírica de que el residuo de parte baja $r_0 \in [-\gamma_2, \gamma_2]$ generado durante la firma no filtra información sobre la clave secreta $S_1$ ($I_{\text{MM}}(S_1; r_0) = 0.000000$ bits) para todos los niveles de seguridad.
+   - **`Power2Round`**: Demostración de que el residuo truncado de la clave pública $t_0 \in [-4095, 4096]$ ($d=13$) actúa como ruido discreto uniforme de $13$ bits, sin revelar información mutua apreciable respecto a $S_1$ ni $S_2$ ($I_{\text{MM}}(S; t_0) \le 0.000067$ bits) y superando la prueba de ajuste de Chi-Cuadrado ($\chi^2\; p\text{-valor} > 0.18$).
+   - **`MakeHint` / `UseHint`**: Verificación de que los vectores binarios de pistas $h \in \{0, 1\}^K$ transmitidos públicamente en las firmas digitales no filtran información mutua sobre las claves secretas ($I_{\text{MM}}(S_1; h) \le 0.000011$, $I_{\text{MM}}(S_2; h) = 0.000000$ bits) y presentan una distribución espacial homogénea ($\chi^2\; p\text{-valor} > 0.21$).
 6. **Metodología de Auditoría Estadística Estocástica**: Evaluación estocástica mediante agrupamiento en binios fijos ($B = 256$), tests de permutación ($P = 500$, seed = 42) con suavizado add-one (Phipson & Smyth, 2010), agregación interna Bonferroni para barridos paramétricos y control global de multiplicidad Benjamini-Hochberg (BH-FDR) sobre las $M = 23$ hipótesis de fuga.
 
 ---
@@ -41,10 +41,10 @@ pqc-statistical-auditor/
 │   └── module_lwe/              # Kyber512, Kyber768, Kyber1024 y KyberTransformAuditor
 ├── transformations/             # Operaciones reales Kyber y ML-DSA (compresión, redondeo, hints)
 │   └── dsa/                     # Módulos de auditoría FIPS 204 (decompose, power2round, hint)
-├── tests/                       # Suite de pruebas unitarias automatizadas (23 tests)
+├── tests/                       # Suite de pruebas unitarias y de regresión (39 tests)
 ├── docs/                        # Documentación teórica y metodológica
 ├── paper/                       # Manuscrito principal en Markdown (main.md)
-├── results/                     # Datasets CSV, gráficos PNG y reportes consolidados
+├── results/                     # Datasets CSV y reporte consolidado generados al ejecutar
 ├── config/                      # Configuración centralizada YAML (default.yaml)
 ├── scripts/                     # Scripts auxiliares de reconstrucción y limpieza
 │   ├── clean_results.py
@@ -74,7 +74,7 @@ pip install -r requirements.txt
 ## 4. Ejecución y Reproducibilidad
 
 ### Reproducción Automatizada Completa Desde Cero
-Para limpiar resultados previos, ejecutar la suite de pruebas unitarias, correr todos los experimentos y regenerar los CSVs, gráficos e informes:
+Para limpiar resultados previos, ejecutar la suite de pruebas unitarias, correr todos los experimentos y regenerar los CSVs e informes:
 
 ```bash
 python scripts/rebuild_all.py
@@ -95,29 +95,27 @@ analyze_scheme(scheme="Kyber512", transformation="compression", parameters={"d":
 ## 5. Artefactos Generados (`results/`)
 
 - `final_table.csv`: Dataset unificado de experimentos LWE y proyecciones $Z_q \to Z_m$.
-- `kyber_transform_table.csv`: Dataset de auditoría de transformaciones reales en Kyber512/768/1024.
+- `kyber_transform_table.csv`: Dataset de auditoría de transformaciones reales en Kyber512 (Exp T–W).
 - `dsa_transform_table.csv`: Dataset unificado de auditoría para las transformaciones en ML-DSA (FIPS 204).
-- `summary_report.md`: Reporte ejecutivo consolidado.
-- `final_validation_report.md`: Reporte de validación técnica.
-- `*.png`: Gráficos de robustez, mapas de uniformización y sesgos de compresión/redondeo.
+- `summary_report.md`: Reporte ejecutivo consolidado (BH-FDR sobre $M = 23$ hipótesis).
 
 ### Resultados de Auditoría ML-DSA (FIPS 204) — Muestra $N = 500,000$ ($B = 256$, $P = 500$)
 
 | Esquema | Función | Parámetros | Densidad $N/K_{XY}$ | $\chi^2$ $p$-valor | $I_{\text{MM}}$ (bits) | Media Nula $\pm$ Std (bits) | $p$-valor Add-One | Leakage FDR $q$-valor | Estado |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **ML-DSA-44** | `Decompose` | $\gamma_2=95232, \eta=2$ | $390.6$ | $0.4364$ | $0.000000$ | $0.00118 \pm 0.00042$ | $0.4291$ | $0.5149$ | **PASS** |
-| **ML-DSA-65/87** | `Decompose` | $\gamma_2=261888, \eta=4$ | $217.0$ | $0.1689$ | $0.000000$ | $0.00214 \pm 0.00068$ | $0.4631$ | $0.5149$ | **PASS** |
-| **ML-DSA-44** | `Power2Round` | $d=13, \eta=2$ | $390.6$ | $0.9207$ | $0.000000$ | $0.00119 \pm 0.00041$ | $0.5130$ | $0.5149$ | **PASS** |
-| **ML-DSA-65/87** | `Power2Round` | $d=13, \eta=4$ | $217.0$ | $0.5779$ | $0.000000$ | $0.00212 \pm 0.00068$ | $0.4870$ | $0.5149$ | **PASS** |
-| **ML-DSA-44** | `MakeHint` | $\gamma_2=95232, \eta=2$ | $25000.0$ | $0.8672$ | $0.000000$ | $0.00002 \pm 0.00001$ | $0.6248$ | $0.6248$ | **PASS** |
-| **ML-DSA-65/87** | `MakeHint` | $\gamma_2=261888, \eta=4$ | $13888.8$ | $0.6950$ | $0.000000$ | $0.00003 \pm 0.00001$ | $0.5888$ | $0.6248$ | **PASS** |
+| **ML-DSA-44** | `Decompose` | $\gamma_2=95232, \eta=2$ | $390.6$ | $0.4877$ | $0.000000$ | $-0.00000 \pm 0.00007$ | $0.9621$ | $1.0000$ | **PASS** |
+| **ML-DSA-65/87** | `Decompose` | $\gamma_2=261888, \eta=4$ | $217.0$ | $0.2480$ | $0.000000$ | $0.00001 \pm 0.00009$ | $0.6267$ | $1.0000$ | **PASS** |
+| **ML-DSA-44** | `Power2Round` | $d=13, \eta=2$ | $390.6$ | $0.1868$ | $0.000067$ | $0.00000 \pm 0.00007$ | $0.2954$ | $0.8493$ | **PASS** |
+| **ML-DSA-65/87** | `Power2Round` | $d=13, \eta=4$ | $217.0$ | $0.7169$ | $0.000000$ | $0.00000 \pm 0.00010$ | $1.0000$ | $0.8493$ | **PASS** |
+| **ML-DSA-44** | `MakeHint` | $\gamma_2=95232, \eta=2$ | $50000.0$ | $0.2189$ | $0.000000$ | $0.00000 \pm 0.00000$ | $0.9341$ | $0.6765$ | **PASS** |
+| **ML-DSA-65/87** | `MakeHint` | $\gamma_2=261888, \eta=4$ | $27777.8$ | $0.2468$ | $0.000011$ | $-0.00000 \pm 0.00001$ | $0.0798$ | $0.6765$ | **PASS** |
 
 ---
 
 ## 6. Lo Que Demuestra y NO Demuestra Este Framework
 
 - **SÍ Demuestra**:
-  - Que las proyecciones modulares con $\gcd(q, m) = 1$ destruyen la estructura estadística observada del ruido bajo la condición de independencia estructural ($e \bmod m \perp\!\!\!\perp k q \bmod m$) verificada con probabilidad $\ge 1 - 2\eta/q$ (despreciable, $10^{-3}$ a $10^{-7}$ según el esquema) por desacoplamiento en la frontera de envolvente modular (ver Sección 4.2 del paper).
+  - Que las proyecciones modulares con $\gcd(q, m) = 1$ destruyen la estructura estadística observada del ruido bajo la condición de independencia estructural ($e \bmod m \perp\!\!\!\perp -k q \bmod m$) verificada con probabilidad $\ge 1 - 2\eta/q$ (despreciable, $10^{-3}$ a $10^{-7}$ según el esquema, para $s \ne 0$) por desacoplamiento en la frontera de envolvente modular (ver Sección 4.2 del paper).
   - Que las transformaciones reales de compresión, redondeo, descomposición y generación de pistas en Kyber (FIPS 203) y ML-DSA (FIPS 204) conservan una alta uniformidad y no aportan ventaja estadística al atacante.
 - **NO Demuestra**:
   - Una ruptura de la seguridad criptográfica de ML-KEM / Kyber (FIPS 203) o ML-DSA / Dilithium (FIPS 204).

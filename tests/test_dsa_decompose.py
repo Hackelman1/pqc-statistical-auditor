@@ -62,19 +62,29 @@ class TestMLDSADecomposePhase2(unittest.TestCase):
     def test_csv_export_append(self):
         root_dir = Path(__file__).resolve().parent.parent
         results_dir = root_dir / "results"
+        dir_existed = results_dir.exists()
         results_dir.mkdir(parents=True, exist_ok=True)
         csv_path = results_dir / "dsa_transform_table.csv"
+        original_bytes = csv_path.read_bytes() if csv_path.exists() else None
 
-        if csv_path.exists():
-            csv_path.unlink()
+        try:
+            if csv_path.exists():
+                csv_path.unlink()
 
-        audit_decompose_transformation(q=self.q, gamma2=self.gamma2_44, eta=2, num_samples=2000, seed=42, export_csv=True)
-        self.assertTrue(csv_path.exists())
+            audit_decompose_transformation(q=self.q, gamma2=self.gamma2_44, eta=2, num_samples=2000, seed=42, export_csv=True)
+            self.assertTrue(csv_path.exists())
 
-        audit_decompose_transformation(q=self.q, gamma2=self.gamma2_65, eta=4, num_samples=2000, seed=43, export_csv=True)
-        with open(csv_path, 'r', encoding='utf-8') as f:
-            lines = f.readlines()
-        self.assertEqual(len(lines), 3) # 1 header + 2 rows
+            audit_decompose_transformation(q=self.q, gamma2=self.gamma2_65, eta=4, num_samples=2000, seed=43, export_csv=True)
+            with open(csv_path, 'r', encoding='utf-8') as f:
+                lines = f.readlines()
+            self.assertEqual(len(lines), 3) # 1 header + 2 rows
+        finally:
+            if original_bytes is not None:
+                csv_path.write_bytes(original_bytes)
+            elif csv_path.exists():
+                csv_path.unlink()
+            if not dir_existed and results_dir.exists() and not any(results_dir.iterdir()):
+                results_dir.rmdir()
 
 if __name__ == '__main__':
     unittest.main()

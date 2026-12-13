@@ -42,31 +42,22 @@ $$P(k \bmod m \mid A_m, s_m) = P(k \bmod m) + O\left(\frac{m}{q}\right)$$
 
 ---
 
-## 3. Demostración Formal del Límite Asintótico de Uniformidad
+## 3. Análisis Heurístico Asintótico de Uniformidad
 
-> **Teorema (Límite Asintótico de Uniformización)**:
-> Sea $A \sim U(\mathbb{Z}_q^{m_{\text{muestras}} \times n})$ con $n \ge 2$, $s \sim U(\mathbb{Z}_q^n)$, y $e \sim \text{CBD}(\eta)$.
+> **Proposición Heurística (Límite Asintótico de Uniformización)**:
+> Sea $A \sim U(\mathbb{Z}_q^{m_{\text{muestras}} \times n})$ con $n$ suficientemente grande, $s \sim U(\mathbb{Z}_q^n)$, y $e \sim \text{CBD}(\eta)$.
 > Para cualquier módulo proyectado fijo $m \ge 2$:
 > $$\lim_{q \to \infty} D_{\text{KL}}(P(k \bmod m) \parallel U(\mathbb{Z}_m)) = 0$$
 
-### Demostración
-La función característica del vector $x = A s + e$ en cada componente se expande sobre el dominio continuo. Como $n \ge 2$, la suma de variables independientes uniformes converge por el Teorema de Berry-Esseen a una distribución de densidad suave $f_x(u)$ de varianza $\sigma_x^2 = \Theta(n q^4)$.
+### Intuición Heurística Asintótica (y Alcance para $n$ pequeño)
+Para dimensión $n$ suficientemente grande, la suma de productos independientes $x = A s + e$ se aproxima mediante una envolvente de densidad suave $f_x(u)$ de varianza $\sigma_x^2 = \Theta(n q^4)$ (analogía continua tipo Berry-Esseen).
 
-La probabilidad de que $k \bmod m = r$ es la suma sobre el soporte disjunto de intervalos:
-$$P(k \bmod m = r) = \sum_{j \in \mathbb{Z}} P(k = j m + r) = \sum_{j \in \mathbb{Z}} \int_{(j m + r) q}^{(j m + r + 1) q} f_x(u) \, du$$
+La probabilidad de que $k \bmod m = r$ suma sobre intervalos de ancho $q$ separados por $m q$:
+$$P(k \bmod m = r) = \sum_{j \in \mathbb{Z}} P(k = j m + r) \approx \sum_{j \in \mathbb{Z}} \int_{(j m + r) q}^{(j m + r + 1) q} f_x(u) \, du$$
 
-Aplicando la fórmula de la suma de Poisson, como la escala del intervalo $q \cdot m$ es órdenes de magnitud menor que la desviación estándar $\sigma_x = \Omega(q^2)$, las frecuencias armónicas no nulas decaen exponencialmente como $\exp(-\pi^2 \sigma_x^2 / (m q)^2) \to 0$.
+Bajo una aproximación continua suave vía fórmula de la suma de Poisson, como la escala del intervalo $q \cdot m$ es órdenes de magnitud menor que la desviación estándar $\sigma_x = \Omega(q^2)$, las frecuencias armónicas no nulas decaen rápidamente al crecer $\sigma_x / (m q)$.
 
-Por lo tanto:
-$$P(k \bmod m = r) = \frac{1}{m} + O\left(e^{-c \cdot n q^2 / m^2}\right)$$
-
-Calculando la divergencia KL respecto a la uniforme $U(\mathbb{Z}_m)$:
-$$D_{\text{KL}}(P(k \bmod m) \parallel U(\mathbb{Z}_m)) = \sum_{r=0}^{m-1} P(r) \log_2 (m P(r)) = O\left(e^{-c' \cdot n q^2 / m^2}\right)$$
-
-Tomando el límite cuando $q \to \infty$:
-$$\lim_{q \to \infty} D_{\text{KL}}(P(k \bmod m) \parallel U(\mathbb{Z}_m)) = 0$$
-
-$\blacksquare$
+*Nota de Rigor Formal*: Para $n = 2$ discreto, el argumento continuo de Berry-Esseen / suma de Poisson actúa únicamente como intuición heurística asintótica (la densidad exacta de $\sum_{j=1}^2 A_j s_j$ sobre $\mathbb{Z}$ es discreta y escalonada, no suave). La demostración formal exacta del desacoplamiento en esquemas con $q$ primo ($s \ne 0$) se apoya en la uniformidad exacta de $A s \bmod q$ sobre $\mathbb{F}_q$ y la cota de frontera $\le 2\eta/q$ detallada en la Sección 4.2 de `paper/main.md`.
 
 ---
 

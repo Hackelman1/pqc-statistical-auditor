@@ -62,20 +62,27 @@ def audit_dsa_power2round(s1_vec: np.ndarray, t0_vec: np.ndarray, d: int = 13) -
 def audit_dsa_make_hint(s1_vec: np.ndarray, h_vec: np.ndarray, gamma2: int = 95232) -> Dict[str, Any]:
     """Auditoría de MakeHint/UseHint mapeando el p-valor de permutación a empirical_p_value
 
-    y el de chi2 a chi2_p_value.
+    y el test chi2 de homogeneidad espacial en 100 segmentos a chi2_p_value.
     """
     mi_stats = compute_mutual_information_robust(
         s_vec=s1_vec,
         out_vec=h_vec,
-        num_bins=256,
+        num_bins=None,
         n_permutations=500,
         seed=42
     )
 
-    p1 = float(np.mean(h_vec))
-    exp_counts = np.array([len(h_vec) * 0.5, len(h_vec) * 0.5])
-    counts = np.array([len(h_vec) * (1 - p1), len(h_vec) * p1])
-    chi2_stat, chi2_p = chisquare(counts, f_exp=exp_counts)
+    n_chunks = 100
+    chunk_size = max(1, len(h_vec) // n_chunks)
+    n_used = (len(h_vec) // chunk_size) * chunk_size
+    h_reshaped = np.asarray(h_vec)[:n_used].reshape(-1, chunk_size)
+    ones_per_chunk = np.sum(h_reshaped, axis=1)
+    mean_ones = float(np.mean(ones_per_chunk))
+    if mean_ones > 0 and len(ones_per_chunk) > 2:
+        exp_counts = np.full(len(ones_per_chunk), mean_ones)
+        chi2_stat, chi2_p = chisquare(ones_per_chunk, f_exp=exp_counts, ddof=1)
+    else:
+        chi2_stat, chi2_p = 0.0, 1.0
 
     return {
         "experiment_id": f"DSA_MakeHint_g2_{gamma2}",
@@ -86,15 +93,21 @@ def audit_dsa_make_hint(s1_vec: np.ndarray, h_vec: np.ndarray, gamma2: int = 952
     }
 
 
-def run_dsa_suite(num_samples: int = 500000, seed: int = 42) -> list[dict[str, Any]]:
+def run_dsa_suite(num_samples: int = 500000, n_permutations: int = 500, seed: int = 42) -> list[dict[str, Any]]:
     """Ejecuta la suite de auditoría ML-DSA / FIPS 204 (3 Experimentos Canónicos: Decompose, Power2Round, MakeHint)
     evaluando tanto ML-DSA-44 como ML-DSA-65/87 con N=500,000, B=256 y P=500 permutaciones.
     """
     from transformations.dsa.audit_utils import aggregate_sweep_p_value
 
     # 1. Decompose
-    res_dec_44 = audit_decompose_transformation(q=8380417, gamma2=95232, eta=2, num_samples=num_samples, seed=seed, export_csv=True)
-    res_dec_65 = audit_decompose_transformation(q=8380417, gamma2=261888, eta=4, num_samples=num_samples, seed=seed, export_csv=True)
+    res_dec_44 = audit_decompose_transformation(
+        q=8380417, gamma2=95232, eta=2, num_samples=num_samples, seed=seed,
+        n_permutations=n_permutations, export_csv=False
+    )
+    res_dec_65 = audit_decompose_transformation(
+        q=8380417, gamma2=261888, eta=4, num_samples=num_samples, seed=seed,
+        n_permutations=n_permutations, export_csv=False
+    )
     p_dec = float(aggregate_sweep_p_value([res_dec_44["empirical_p_value"], res_dec_65["empirical_p_value"]]))
     res_dec = {
         "experiment_id": "DSA_Decompose",
@@ -104,8 +117,14 @@ def run_dsa_suite(num_samples: int = 500000, seed: int = 42) -> list[dict[str, A
     }
 
     # 2. Power2Round
-    res_p2r_44 = audit_power2round_transformation(q=8380417, d=13, eta=2, num_samples=num_samples, seed=seed, export_csv=True)
-    res_p2r_65 = audit_power2round_transformation(q=8380417, d=13, eta=4, num_samples=num_samples, seed=seed, export_csv=True)
+    res_p2r_44 = audit_power2round_transformation(
+        q=8380417, d=13, eta=2, num_samples=num_samples, seed=seed,
+        n_permutations=n_permutations, export_csv=False
+    )
+    res_p2r_65 = audit_power2round_transformation(
+        q=8380417, d=13, eta=4, num_samples=num_samples, seed=seed,
+        n_permutations=n_permutations, export_csv=False
+    )
     p_p2r = float(aggregate_sweep_p_value([res_p2r_44["empirical_p_value"], res_p2r_65["empirical_p_value"]]))
     res_p2r = {
         "experiment_id": "DSA_Power2Round",
@@ -115,8 +134,14 @@ def run_dsa_suite(num_samples: int = 500000, seed: int = 42) -> list[dict[str, A
     }
 
     # 3. MakeHint
-    res_hnt_44 = audit_hint_transformation(q=8380417, gamma2=95232, eta=2, gamma1=131072, num_samples=num_samples, seed=seed, export_csv=True)
-    res_hnt_65 = audit_hint_transformation(q=8380417, gamma2=261888, eta=4, gamma1=524288, num_samples=num_samples, seed=seed, export_csv=True)
+    res_hnt_44 = audit_hint_transformation(
+        q=8380417, gamma2=95232, eta=2, gamma1=131072, num_samples=num_samples, seed=seed,
+        n_permutations=n_permutations, export_csv=False
+    )
+    res_hnt_65 = audit_hint_transformation(
+        q=8380417, gamma2=261888, eta=4, gamma1=524288, num_samples=num_samples, seed=seed,
+        n_permutations=n_permutations, export_csv=False
+    )
     p_hnt = float(aggregate_sweep_p_value([res_hnt_44["empirical_p_value"], res_hnt_65["empirical_p_value"]]))
     res_hnt = {
         "experiment_id": "DSA_MakeHint",

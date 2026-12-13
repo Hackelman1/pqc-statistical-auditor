@@ -29,7 +29,7 @@ $$A \perp s \perp e$$
 | **$k = \lfloor y / q \rfloor$** | $\mathbb{Z}^{m_{\text{muestras}}}$ | Derivada | Cociente de envoltorio discreto | Dependiente de $(A, s, e)$ |
 | **$s_m = s \bmod m$** | $\mathbb{Z}_m^n$ | Proyectada | Uniforme en $\mathbb{Z}_m^n$ (si $\gcd(q,m)=1$) | Proyección determinista de $s$ |
 | **$A_m = A \bmod m$** | $\mathbb{Z}_m^{m_{\text{muestras}} \times n}$ | Proyectada | Uniforme en $\mathbb{Z}_m^{m_{\text{muestras}} \times n}$ | Proyección determinista de $A$ |
-| **$e_{\text{efectivo}}$** | $\mathbb{Z}_m^{m_{\text{muestras}}}$ | Observable | $P(e_{\text{efectivo}}) = P(e_m) \circledast P(k q \bmod m)$ | Dependiente de $(e_m, k)$ |
+| **$e_{\text{efectivo}}$** | $\mathbb{Z}_m^{m_{\text{muestras}}}$ | Observable | $P(e_{\text{efectivo}}) = P(e_m) \circledast P(-k q \bmod m)$ | Dependiente de $(e_m, k)$ |
 
 ---
 
@@ -59,8 +59,8 @@ $$A \perp s \perp e$$
 La densidad conjunta del sistema proyectado se factoriza exactamente como:
 $$P(A_m, s_m, e_m, k_m) = P(A_m) \cdot P(s_m) \cdot P(e_m) \cdot P(k_m \mid A_m, s_m, e_m)$$
 
-Cuando el módulo $q$ es sustancialmente mayor que $m$ ($q / m \gg 1$), las fluctuaciones del envoltorio $k_m = k \bmod m$ son asintóticamente independientes de las clases residuales $(A_m, s_m)$, lo que permite simplificar la densidad marginal del ruido efectivo observable:
-$$P(e_{\text{efectivo}} \bmod m) = P(e \bmod m) \circledast P(k q \bmod m)$$
+Cuando el módulo $q$ es sustancialmente mayor que $m$ ($q / m \gg 1$), las fluctuaciones del envoltorio $k_m = k \bmod m$ son asintóticamente independientes de las clases residuales $(A_m, s_m)$ (desacoplamiento de frontera $\le 2\eta/q$ para $s \ne 0$), lo que permite aproximar la densidad marginal del ruido efectivo observable:
+$$P(e_{\text{efectivo}} \bmod m) = P(e \bmod m) \circledast P(-k q \bmod m)$$
 
 ---
 

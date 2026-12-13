@@ -25,25 +25,20 @@ class ModuleProjection:
         s_m = s % m
         b_m = b % m
 
-        # Recalcular (A_m * s_m) mod m usando aritmética reducida
+        # Recalcular (A_m * s_m) mod m usando aritmética reducida vectorizada
         As_m = np.zeros((k, N), dtype=int)
         for i in range(k):
-            acc = np.zeros(N, dtype=int)
+            acc = np.zeros(N, dtype=np.int64)
             for j in range(k):
-                # Multiplicación polinómica negacíclica mod m
-                res_full = np.zeros(2 * N - 1, dtype=int)
-                for i_deg in range(N):
-                    for j_deg in range(N):
-                        res_full[i_deg + j_deg] = (res_full[i_deg + j_deg] + int(A_m[i, j, i_deg]) * int(s_m[j, j_deg])) % m
-
-                c = np.zeros(N, dtype=int)
-                for deg in range(N):
-                    c[deg] = res_full[deg]
-                for deg in range(N - 1):
-                    c[deg] = (c[deg] - res_full[deg + N]) % m
-
+                full = np.convolve(
+                    np.asarray(A_m[i, j], dtype=np.int64),
+                    np.asarray(s_m[j], dtype=np.int64),
+                )
+                c = full[:N].copy()
+                if len(full) > N:
+                    c[:len(full) - N] -= full[N:]
                 acc = (acc + c) % m
-            As_m[i] = acc % m
+            As_m[i] = (acc % m).astype(int)
 
         e_effective_m = (b_m - As_m) % m
 

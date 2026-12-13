@@ -38,13 +38,13 @@ $$e_{\text{efectivo}} \equiv \pi_m(e) - k \pi_m(q) \pmod m$$
 $$|G(q,m)| = \frac{m}{\gcd(q, m)}$$
 
 ### Lema 2 (Cota de Contracción de Distancia Estadística por Convolución)
-*Sea $\delta(P, Q) = \frac{1}{2} \sum_x |P(x) - Q(x)|$ la distancia de variación total. Para cualquier distribución de error $P_e$ sobre $\mathbb{Z}_m$, la convolución circular discreta $P_{e_{\text{efectivo}}} = P_e \circledast P_{kq}$ satisface:*
-$$\delta(P_{e_{\text{efectivo}}}, U(\mathbb{Z}_m)) \le \delta(P_{kq \bmod m}, U(\mathbb{Z}_m))$$
+*Sea $\delta(P, Q) = \frac{1}{2} \sum_x |P(x) - Q(x)|$ la distancia de variación total. Para cualquier distribución de error $P_e$ sobre $\mathbb{Z}_m$, bajo independencia condicional de $(e \bmod m, -k q \bmod m)$ (verificada salvo probabilidad de frontera $2\eta/q$ cuando $s \ne 0$), la convolución circular discreta $P_{e_{\text{efectivo}}} = P_e \circledast P_{-kq}$ satisface:*
+$$\delta(P_{e_{\text{efectivo}}}, U(\mathbb{Z}_m)) \le \delta(P_{-kq \bmod m}, U(\mathbb{Z}_m))$$
 
 *Demostración*:
 Dado que la distribución uniforme $U(\mathbb{Z}_m)$ es invariante por traslación bajo convolución con cualquier distribución de probabilidad ($P_e \circledast U = U$), por la desigualdad triangular de la norma $L_1$:
-$$\delta(P_e \circledast P_{kq}, U) = \delta(P_e \circledast P_{kq}, P_e \circledast U) = \frac{1}{2} \sum_{r} \left| \sum_{j} P_e(j) (P_{kq}(r-j) - U(r-j)) \right|$$
-$$\le \frac{1}{2} \sum_{j} P_e(j) \sum_{r} |P_{kq}(r-j) - U(r-j)| = \sum_{j} P_e(j) \cdot \delta(P_{kq}, U) = 1 \cdot \delta(P_{kq}, U) = \delta(P_{kq}, U)$$
+$$\delta(P_e \circledast P_{-kq}, U) = \delta(P_e \circledast P_{-kq}, P_e \circledast U) = \frac{1}{2} \sum_{r} \left| \sum_{j} P_e(j) (P_{-kq}(r-j) - U(r-j)) \right|$$
+$$\le \frac{1}{2} \sum_{j} P_e(j) \sum_{r} |P_{-kq}(r-j) - U(r-j)| = \sum_{j} P_e(j) \cdot \delta(P_{-kq}, U) = 1 \cdot \delta(P_{-kq}, U) = \delta(P_{-kq}, U)$$
 $\blacksquare$
 
 ---
@@ -52,14 +52,14 @@ $\blacksquare$
 ## 4. Teorema de Uniformización Modular LWE
 
 > **Teorema Principal (Uniformización Modular LWE)**:
-> Sea una instancia LWE sobre $\mathbb{Z}_q$ proyectada al anillo modular $\mathbb{Z}_m$. El ruido efectivo observable $e_{\text{efectivo}} = (b_m - A_m s_m) \bmod m$ es el resultado de la convolución circular $P_{e_{\text{efectivo}}} = P(e \bmod m) \circledast P(k q \bmod m)$.
+> Sea una instancia LWE sobre $\mathbb{Z}_q$ ($q$ primo, $s \ne 0$) proyectada al anillo modular $\mathbb{Z}_m$. Bajo el desacoplamiento modular en frontera (distancia de acoplamiento $\le 2\eta/q$), el ruido efectivo observable $e_{\text{efectivo}} = (b_m - A_m s_m) \bmod m$ sigue aproximadamente la convolución circular $P_{e_{\text{efectivo}}} \approx P(e \bmod m) \circledast P(-k q \bmod m)$.
 >
 > Si se cumplen:
 > 1. **Condición Algebraica**: $\gcd(q, m) = 1$ ($G(q,m) = \mathbb{Z}_m$).
-> 2. **Condición Probabilística**: $\delta(P(k q \bmod m), U(\mathbb{Z}_m)) \le \epsilon$.
+> 2. **Condición Probabilística**: $\delta(P(-k q \bmod m), U(\mathbb{Z}_m)) \le \epsilon$.
 >
 > **Entonces**, la distancia de variación total satisface:
-> $$\delta(P(e_{\text{efectivo}}), U(\mathbb{Z}_m)) \le \epsilon$$
+> $$\delta(P(e_{\text{efectivo}}), U(\mathbb{Z}_m)) \le \epsilon + \frac{2\eta}{q}$$
 > **independientemente de la distribución del ruido original $e$**.
 
 ---

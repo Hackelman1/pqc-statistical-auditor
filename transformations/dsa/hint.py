@@ -87,36 +87,40 @@ def _compute_corrected_mutual_info(x: np.ndarray, y_idx: np.ndarray, K_y: int, n
 
 def audit_hint_transformation(q: int = 8380417, gamma2: int = 95232, eta: int = 2, gamma1: int = 131072,
                                 num_samples: int = 500000, seed: int = 42,
-                                fast: bool = False, export_csv: bool = True) -> Dict[str, Any]:
+                                fast: bool = False, n_permutations: int = None,
+                                export_csv: bool = True) -> Dict[str, Any]:
     """
     Ejecuta el test de auditoría estadística sobre las funciones MakeHint y UseHint de ML-DSA (FIPS 204).
     Mide la distribución del bit de pista h y la ausencia de información mutua I(S1; h) e I(S2; h).
     """
+    from transformations.dsa.power2round import power2round_fips204
+    from transformations.dsa.audit_utils import compute_mutual_information_robust, aggregate_sweep_p_value
+
     if fast and num_samples == 500000:
         num_samples = 10000
 
-    np.random.seed(seed)
+    rng = np.random.default_rng(seed)
+    n_perms = n_permutations if n_permutations is not None else (500 if num_samples >= 10000 else 50)
 
-    # 1. Generación del Dataset Sintético
-    from transformations.dsa.power2round import power2round_fips204
-
+    # 1. Generación del Dataset Sintético según FIPS 204 (w = A*y mod q)
     l = 4 if eta == 2 else 6
-    s1_vec = np.random.randint(-eta, eta + 1, size=(num_samples, l), dtype=np.int64)
-    s2_vec = np.random.randint(-eta, eta + 1, size=(num_samples, l), dtype=np.int64)
+    s1_vec = rng.integers(-eta, eta + 1, size=(num_samples, l), dtype=np.int64)
+    s2_vec = rng.integers(-eta, eta + 1, size=(num_samples, l), dtype=np.int64)
     mask_zero = np.all(s1_vec == 0, axis=1)
     if np.any(mask_zero):
         s1_vec[mask_zero, 0] = 1
 
-    a_vec = np.random.randint(0, q, size=(num_samples, l), dtype=np.int64)
+    a_vec = rng.integers(0, q, size=(num_samples, l), dtype=np.int64)
     dot = np.sum(a_vec * s1_vec, axis=1) % q
     t = (dot + s2_vec[:, 0]) % q
     t1, t0 = power2round_fips204(t, d=13, q=q)
 
-    y = np.random.randint(-gamma1 + 1, gamma1 + 1, size=num_samples, dtype=np.int64)
-    c = np.random.choice([-1, 0, 1], size=num_samples).astype(np.int64)
+    y_vec = rng.integers(-gamma1 + 1, gamma1 + 1, size=(num_samples, l), dtype=np.int64)
+    w = np.sum(a_vec * y_vec, axis=1) % q
+    c = rng.choice(np.array([-1, 0, 1], dtype=np.int64), size=num_samples)
 
     z0 = -c * t0
-    z1 = (y - c * s2_vec[:, 0] + c * t0) % q
+    z1 = (w - c * s2_vec[:, 0] + c * t0) % q
 
     # 2. Generación de las pistas h
     h = make_hint_fips204(z0, z1, gamma2=gamma2, q=q)
@@ -136,45 +140,57 @@ def audit_hint_transformation(q: int = 8380417, gamma2: int = 95232, eta: int = 
     # TVD respecto a Bernoulli(0.5)
     tvd = float(0.5 * (abs(p0 - 0.5) + abs(p1 - 0.5)))
 
-    # Test Chi-Cuadrado de uniformidad de 1s a lo largo de 100 segmentos de muestra
+    # Test Chi-Cuadrado de homogeneidad espacial de 1s a lo largo de 100 segmentos (ddof=1 por media estimada)
     n_chunks = 100
-    chunk_size = num_samples // n_chunks
-    h_reshaped = h[:n_chunks * chunk_size].reshape(n_chunks, chunk_size)
+    chunk_size = max(1, num_samples // n_chunks)
+    n_used = (num_samples // chunk_size) * chunk_size
+    h_reshaped = h[:n_used].reshape(-1, chunk_size)
     ones_per_chunk = np.sum(h_reshaped, axis=1)
-    exp_ones = np.full(n_chunks, np.mean(ones_per_chunk))
-    exp_ones = np.maximum(exp_ones, 1e-6)
-    chi2_stat, p_val = chisquare(ones_per_chunk, f_exp=exp_ones)
+    mean_ones = float(np.mean(ones_per_chunk))
+    if mean_ones > 0 and len(ones_per_chunk) > 2:
+        exp_ones = np.full(len(ones_per_chunk), mean_ones)
+        chi2_stat, p_val = chisquare(ones_per_chunk, f_exp=exp_ones, ddof=1)
+    else:
+        chi2_stat, p_val = 0.0, 1.0
 
-    # Información Mutua Dual I(S1; h) e I(S2; h)
+    # 4. Información Mutua Dual Robusta I(S1; h) e I(S2; h) (h es binario -> num_bins=None)
     s1 = s1_vec[:, 0]
     s2 = s2_vec[:, 0]
-    mi_s1 = _compute_corrected_mutual_info(s1, h, K_y=2, num_samples=num_samples)
-    mi_s2 = _compute_corrected_mutual_info(s2, h, K_y=2, num_samples=num_samples)
-
-    # 4. Criterio de Aceptación (Pass/Fail) e Información Mutua Robusta
-    from transformations.dsa.audit_utils import compute_mutual_information_robust
-    mi_stats = compute_mutual_information_robust(
+    mi_stats_s1 = compute_mutual_information_robust(
         s_vec=s1,
         out_vec=h,
-        num_bins=256,
-        n_permutations=500 if num_samples >= 10000 else 50,
+        num_bins=None,
+        n_permutations=n_perms,
+        seed=seed
+    )
+    mi_stats_s2 = compute_mutual_information_robust(
+        s_vec=s2,
+        out_vec=h,
+        num_bins=None,
+        n_permutations=n_perms,
         seed=seed
     )
 
-    mi_threshold = 1e-3 if num_samples >= 500000 else 0.05
-    p_val_ok = (p_val > 0.01) or (num_samples < 50000)
+    mi_s1 = float(mi_stats_s1['mi_mm_display'])
+    mi_s2 = float(mi_stats_s2['mi_mm_display'])
+    empirical_p = float(aggregate_sweep_p_value([
+        mi_stats_s1['empirical_p_value'],
+        mi_stats_s2['empirical_p_value'],
+    ]))
 
-    is_safe = bool((mi_s1 < mi_threshold) and (mi_s2 < mi_threshold) and p_val_ok)
+    p_val_ok = (float(p_val) > 0.01) or (num_samples < 50000)
+    is_safe = bool((empirical_p > 0.01) and p_val_ok)
     scheme_name = "ML-DSA-44" if eta == 2 else "ML-DSA-65/87"
     status_str = "PASS" if is_safe else "FAIL"
 
     if is_safe:
         interpretation = (f"MakeHint/UseHint h vector reveals no secret leakage "
-                          f"(MI_s1={mi_s1:.6f}, MI_s2={mi_s2:.6f} bits) and retains uniform chunk distribution "
-                          f"(p={float(p_val):.4f}) [{status_str}]")
+                          f"(MI_s1={mi_s1:.6f}, MI_s2={mi_s2:.6f} bits, p_perm={empirical_p:.4f}) "
+                          f"and retains uniform chunk distribution (p_chi2={float(p_val):.4f}) [{status_str}]")
     else:
         interpretation = (f"WARNING: Observable leakage detected in hint vector h "
-                          f"(MI_s1={mi_s1:.6f}, MI_s2={mi_s2:.6f} bits, p={float(p_val):.4f}) [{status_str}]")
+                          f"(MI_s1={mi_s1:.6f}, MI_s2={mi_s2:.6f} bits, p_perm={empirical_p:.4f}, "
+                          f"p_chi2={float(p_val):.4f}) [{status_str}]")
 
     param_str = f"gamma2={gamma2}, eta={eta}"
 
@@ -186,16 +202,22 @@ def audit_hint_transformation(q: int = 8380417, gamma2: int = 95232, eta: int = 
         'q': int(q),
         'gamma2': int(gamma2),
         'eta': int(eta),
+        'p1_rate': p1,
         'entropy_bits': float(h_bits),
         'max_entropy_bits': float(max_h),
         'tvd': float(tvd),
         'chi2_stat': float(chi2_stat),
         'chi2_pvalue': float(p_val),
         'chi2_p_value': float(p_val),
-        'empirical_p_value': mi_stats['empirical_p_value'],
-        'mi_mm_display': mi_stats['mi_mm_display'],
-        'mutual_info_s1': float(mi_s1),
-        'mutual_info_s2': float(mi_s2),
+        'empirical_p_value': empirical_p,
+        'empirical_p_value_s1': mi_stats_s1['empirical_p_value'],
+        'empirical_p_value_s2': mi_stats_s2['empirical_p_value'],
+        'mi_mm_display': float(max(mi_s1, mi_s2)),
+        'mi_null_mean': mi_stats_s1['mi_null_mean'],
+        'mi_null_std': mi_stats_s1['mi_null_std'],
+        'samples_per_cell': mi_stats_s1['samples_per_cell'],
+        'mutual_info_s1': mi_s1,
+        'mutual_info_s2': mi_s2,
         'mutual_information': float(max(mi_s1, mi_s2)),
         'status': status_str,
         'is_safe': is_safe,

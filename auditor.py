@@ -39,15 +39,17 @@ class SchemeAuditor:
             auditor = KyberTransformAuditor(params=params, seed=42)
             d = parameters.get('d', 10)
             red_type = parameters.get('reduction_type', 'biased')
+            effective_trials = parameters.get('trials', 100 if trials == 20 else trials)
+            n_perms = parameters.get('n_permutations', 500)
             
             if transformation == "compression":
-                audit_res = auditor.audit_compression_bias(d=d, trials=trials)
+                audit_res = auditor.audit_compression_bias(d=d, trials=effective_trials, n_permutations=n_perms)
             elif transformation == "rounding":
-                audit_res = auditor.audit_rounding_bias(d=d, trials=trials)
+                audit_res = auditor.audit_rounding_bias(d=d, trials=effective_trials, n_permutations=n_perms)
             elif transformation == "modular_reduction":
-                audit_res = auditor.audit_modular_reduction(trials=trials, reduction_type=red_type)
+                audit_res = auditor.audit_modular_reduction(trials=effective_trials, reduction_type=red_type, n_permutations=n_perms)
             elif transformation == "pack_unpack":
-                audit_res = auditor.audit_pack_unpack_leakage(d=parameters.get('d', 12), trials=trials)
+                audit_res = auditor.audit_pack_unpack_leakage(d=parameters.get('d', 12), trials=effective_trials, n_permutations=n_perms)
 
             report = []
             report.append(f"Scheme: {params.name} (q={params.q}, n={params.n}, k={params.k})")
@@ -63,6 +65,7 @@ class SchemeAuditor:
             report.append(f"  KL divergence: {audit_res.get('kl_divergence', 0.0):.6f} bits")
             report.append(f"  Statistical distance: {audit_res.get('statistical_distance', 0.0):.6f}")
             report.append(f"  Mutual information: {audit_res.get('mutual_information', 0.0):.6f} bits")
+            report.append(f"  Empirical Add-One p-value: {audit_res.get('empirical_p_value', 1.0):.4f}")
             report.append(f"  Bayesian attacker gain: {audit_res.get('bayesian_attacker_gain', 0.0):.6f}")
             report.append(f"Security interpretation: {audit_res['interpretation']}")
 
@@ -74,16 +77,17 @@ class SchemeAuditor:
             eta = parameters.get('eta', 2)
             d = parameters.get('d', 13)
             num_samples = parameters.get('num_samples', trials if trials >= 1000 else 10000)
+            export_csv = parameters.get('export_csv', False)
 
             if transformation == "decompose":
                 from transformations.dsa.decompose import audit_decompose_transformation
-                audit_res = audit_decompose_transformation(q=8380417, gamma2=gamma2, eta=eta, num_samples=num_samples, seed=42)
+                audit_res = audit_decompose_transformation(q=8380417, gamma2=gamma2, eta=eta, num_samples=num_samples, seed=42, export_csv=export_csv)
             elif transformation == "power2round":
                 from transformations.dsa.power2round import audit_power2round_transformation
-                audit_res = audit_power2round_transformation(q=8380417, d=d, eta=eta, num_samples=num_samples, seed=42)
+                audit_res = audit_power2round_transformation(q=8380417, d=d, eta=eta, num_samples=num_samples, seed=42, export_csv=export_csv)
             else:
                 from transformations.dsa.hint import audit_hint_transformation
-                audit_res = audit_hint_transformation(q=8380417, gamma2=gamma2, eta=eta, num_samples=num_samples, seed=42)
+                audit_res = audit_hint_transformation(q=8380417, gamma2=gamma2, eta=eta, num_samples=num_samples, seed=42, export_csv=export_csv)
 
             report = []
             report.append(f"Scheme: {audit_res.get('scheme', 'ML-DSA')} (q=8380417)")

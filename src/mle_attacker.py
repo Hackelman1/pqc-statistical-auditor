@@ -33,32 +33,33 @@ class MLEAttacker:
 
     def attack_exact(self, A6: np.ndarray, b6: np.ndarray, real_s6: np.ndarray) -> Dict:
         """
-        Ataque por enumeración exhaustiva completa en Z_6^n (para n <= 5).
+        Ataque por enumeración exhaustiva completa en Z_m^n (para n <= 5) con desempate aleatorio uniforme.
         """
         m, n = A6.shape
         num_candidates = self.mod ** n
 
         best_score = -np.inf
-        best_s = None
+        best_candidates = []
 
         real_score = self.compute_score(A6, b6, real_s6)
         max_incorrect_score = -np.inf
 
-        # Enumeración completa de candidatos
+        # Enumeración completa de candidatos con desempate justo
         for s_tuple in itertools.product(range(self.mod), repeat=n):
             s_cand = np.array(s_tuple, dtype=int)
             score = self.compute_score(A6, b6, s_cand)
 
-            if np.array_equal(s_cand, real_s6):
-                pass
-            else:
+            if not np.array_equal(s_cand, real_s6):
                 if score > max_incorrect_score:
                     max_incorrect_score = score
 
-            if score > best_score:
+            if score > best_score + 1e-12:
                 best_score = score
-                best_s = s_cand
+                best_candidates = [s_cand]
+            elif abs(score - best_score) <= 1e-12:
+                best_candidates.append(s_cand)
 
+        best_s = best_candidates[np.random.randint(0, len(best_candidates))]
         is_success = np.array_equal(best_s, real_s6)
 
         return {
@@ -75,14 +76,14 @@ class MLEAttacker:
 
     def attack_sampled(self, A6: np.ndarray, b6: np.ndarray, real_s6: np.ndarray, num_samples: int = 10000) -> Dict:
         """
-        Ataque por muestreo Monte Carlo para dimensiones mayores (n > 5).
+        Ataque por muestreo Monte Carlo para dimensiones mayores (n > 5) con desempate aleatorio uniforme.
         """
         m, n = A6.shape
         real_score = self.compute_score(A6, b6, real_s6)
 
         max_incorrect_score = -np.inf
         best_score = real_score
-        best_s = real_s6.copy()
+        best_candidates = [real_s6.copy()]
 
         for _ in range(num_samples):
             s_cand = np.random.randint(0, self.mod, size=n)
@@ -93,10 +94,13 @@ class MLEAttacker:
             if score > max_incorrect_score:
                 max_incorrect_score = score
 
-            if score > best_score:
+            if score > best_score + 1e-12:
                 best_score = score
-                best_s = s_cand
+                best_candidates = [s_cand]
+            elif abs(score - best_score) <= 1e-12:
+                best_candidates.append(s_cand)
 
+        best_s = best_candidates[np.random.randint(0, len(best_candidates))]
         is_success = np.array_equal(best_s, real_s6)
 
         return {

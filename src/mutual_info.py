@@ -69,7 +69,7 @@ class MutualInformationCalculator:
         std_mi = float(np.std(mi_arr, ddof=1)) if num_simulations > 1 else 0.0
         std_err = std_mi / np.sqrt(num_simulations) if num_simulations > 0 else 0.0
 
-        if num_simulations > 1:
+        if num_simulations > 1 and std_err > 0:
             ci_low, ci_high = stats.t.interval(0.95, df=num_simulations-1, loc=mean_mi, scale=std_err)
         else:
             ci_low, ci_high = mean_mi, mean_mi

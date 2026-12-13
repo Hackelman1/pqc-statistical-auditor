@@ -3,12 +3,18 @@ from src.experiments import ExperimentRunner
 from transformations.dsa.audit_utils import aggregate_sweep_p_value
 
 
-def run_lwe_suite() -> List[Dict[str, Any]]:
+def run_lwe_suite(
+    mode: str = "full_paper",
+    N: int = 500000,
+    B: int = 256,
+    P: int = 500,
+    seed: int = 42,
+) -> List[Dict[str, Any]]:
     """Ejecuta la suite de Experimentos LWE (Experimentos A a P - 16 Experimentos)
 
     y retorna la lista de resultados con sus correspondientes empirical_p_value.
     """
-    runner = ExperimentRunner(seed=42)
+    runner = ExperimentRunner(seed=seed, N=N, B=B, P=P, mode=mode)
     results = []
 
     res_a = runner.run_experiment_a()

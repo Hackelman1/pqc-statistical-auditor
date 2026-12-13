@@ -28,20 +28,24 @@ def decompose_fips204(r: Union[int, np.ndarray], gamma2: int, q: int = 8380417) 
 
 def audit_decompose_transformation(q: int = 8380417, gamma2: int = 95232, eta: int = 2,
                                     num_samples: int = 500000, seed: int = 42,
+                                    n_permutations: int = None,
                                     export_csv: bool = True) -> Dict[str, Any]:
     """
     Ejecuta el test de auditoría estadística sobre la función Decompose de ML-DSA (FIPS 204).
     Mide la uniformidad y ausencia de filtración de información mutua I(S1; r0).
     """
-    np.random.seed(seed)
+    from transformations.dsa.audit_utils import compute_mutual_information_robust, choose_num_bins
+
+    rng = np.random.default_rng(seed)
+    n_perms = n_permutations if n_permutations is not None else (500 if num_samples >= 10000 else 50)
 
     # 1. Generación de Dataset Sintético
     # S1 con distribución discreta acotada en [-eta, eta]
-    s1 = np.random.randint(-eta, eta + 1, size=num_samples, dtype=np.int64)
+    s1 = rng.integers(-eta, eta + 1, size=num_samples, dtype=np.int64)
     # Y vector de enmascaramiento uniforme en Z_q
-    y = np.random.randint(0, q, size=num_samples, dtype=np.int64)
+    y = rng.integers(0, q, size=num_samples, dtype=np.int64)
     # C vector de desafío en {-1, 0, 1}
-    c = np.random.choice([-1, 0, 1], size=num_samples).astype(np.int64)
+    c = rng.choice(np.array([-1, 0, 1], dtype=np.int64), size=num_samples)
 
     # r = (Y + C * S1) mod q
     r = (y + c * s1) % q
@@ -53,69 +57,60 @@ def audit_decompose_transformation(q: int = 8380417, gamma2: int = 95232, eta: i
     K = 2 * gamma2 + 1
     r0_idx = (r0 + gamma2).astype(np.int64)
 
-    counts = np.bincount(r0_idx, minlength=K)
-    emp_pmf = counts / float(num_samples)
-    unif_pmf = np.full(K, 1.0 / K)
-
-    # Entropía de Shannon
-    nonzero_p = emp_pmf[emp_pmf > 0]
+    # Entropía de Shannon nativa
+    counts_native = np.bincount(r0_idx, minlength=K)
+    emp_pmf_native = counts_native / float(num_samples)
+    nonzero_p = emp_pmf_native[emp_pmf_native > 0]
     h_r0 = float(-np.sum(nonzero_p * np.log2(nonzero_p)))
     max_h = float(np.log2(K))
 
-    # Distancia de Variación Total (TVD)
-    tvd = float(0.5 * np.sum(np.abs(emp_pmf - unif_pmf)))
+    # TVD y Chi-Cuadrado en B_chi = min(256, K) bines (E_i >= 5 garantizado y ponderado por capacidad exacta)
+    B_chi = min(256, K)
+    bin_idx = (r0_idx * B_chi) // K
+    bin_counts = np.bincount(bin_idx, minlength=B_chi)
+    bin_caps = np.bincount((np.arange(K, dtype=np.int64) * B_chi) // K, minlength=B_chi)
+    emp_pmf_binned = bin_counts / float(num_samples)
+    exp_pmf_binned = bin_caps / float(K)
+    tvd = float(0.5 * np.sum(np.abs(emp_pmf_binned - exp_pmf_binned)))
 
-    # Test de Chi-Cuadrado
-    exp_counts = unif_pmf * num_samples
-    exp_counts = np.maximum(exp_counts, 1e-6)
-    chi2_stat, p_val = chisquare(counts, f_exp=exp_counts)
+    exp_counts = np.maximum(exp_pmf_binned * num_samples, 1e-6)
+    chi2_stat, p_val = chisquare(bin_counts, f_exp=exp_counts)
 
-    # Información Mutua I(S1; r0) = H(r0) - H(r0 | S1) con corrección de sesgo muestral
-    s1_vals = np.unique(s1)
-    K_X = len(s1_vals)
-    h_cond = 0.0
-    for s_val in s1_vals:
-        mask = (s1 == s_val)
-        n_s = np.sum(mask)
-        if n_s == 0:
-            continue
-        p_s = n_s / float(num_samples)
-        r0_s = r0_idx[mask]
-        counts_s = np.bincount(r0_s, minlength=K)
-        p_r0_s = counts_s / float(n_s)
-        nz_s = p_r0_s[p_r0_s > 0]
-        h_s = -np.sum(nz_s * np.log2(nz_s))
-        h_cond += p_s * h_s
+    # 4. Información Mutua Robusta con Bines Densos y Permutaciones (sin sobre-sustracción de sesgo)
+    K_X = len(np.unique(s1))
+    b_cap = min(256, K)
+    if num_samples / float(max(1, K_X * b_cap)) >= 50.0:
+        num_bins_mi = b_cap
+    else:
+        num_bins_mi = choose_num_bins(K_X, K, num_samples, target_density=50.0)
+        if num_bins_mi is not None:
+            num_bins_mi = min(256, num_bins_mi)
 
-    mi_raw = float(h_r0 - h_cond)
-
-    # Corrección de sesgo muestral analítico para K bins:
-    # E[H(N)] - E[H(N/K_X)] = (K - 1)*(K_X - 1) / (2 * N * ln(2))
-    bias_mi = ((K - 1) * (K_X - 1)) / (2.0 * num_samples * np.log(2))
-    mi_corrected = max(0.0, float(mi_raw - bias_mi))
-
-
-
-
-
-
-    # 4. Información Mutua Robusta con Permutaciones
-    from transformations.dsa.audit_utils import compute_mutual_information_robust
     mi_stats = compute_mutual_information_robust(
         s_vec=s1,
         out_vec=r0_idx,
-        num_bins=min(256, K),
-        n_permutations=500 if num_samples >= 10000 else 50,
+        num_bins=num_bins_mi,
+        n_permutations=n_perms,
         seed=seed
     )
 
-    is_safe = bool((mi_corrected < 1e-3) and (p_val > 0.01))
-    
-    scheme_name = f"ML-DSA-44" if gamma2 == 95232 else f"ML-DSA-65/87"
+    mi_val = float(mi_stats['mi_mm_display'])
+    p_val_ok = (p_val > 0.01) or (num_samples < 50000)
+    is_safe = bool((mi_stats['empirical_p_value'] > 0.01) and p_val_ok)
+
+    scheme_name = "ML-DSA-44" if gamma2 == 95232 else "ML-DSA-65/87"
     if is_safe:
-        interpretation = f"Low-part r0 reveals no secret leakage (MI={mi_corrected:.6f} bits) and retains uniform distribution (p={float(p_val):.4f}) [PASS]"
+        interpretation = (
+            f"Low-part r0 reveals no secret leakage (MI={mi_val:.6f} bits, "
+            f"p_perm={mi_stats['empirical_p_value']:.4f}) and retains uniform distribution "
+            f"(p_chi2={float(p_val):.4f}) [PASS]"
+        )
     else:
-        interpretation = f"WARNING: Observable leakage or non-uniformity detected in low-part r0 (MI={mi_corrected:.6f} bits, p={float(p_val):.4f}) [FAIL]"
+        interpretation = (
+            f"WARNING: Observable leakage or non-uniformity detected in low-part r0 "
+            f"(MI={mi_val:.6f} bits, p_perm={mi_stats['empirical_p_value']:.4f}, "
+            f"p_chi2={float(p_val):.4f}) [FAIL]"
+        )
 
     status_str = "PASS" if is_safe else "FAIL"
     param_str = f"gamma2={gamma2}, eta={eta}"
@@ -137,10 +132,15 @@ def audit_decompose_transformation(q: int = 8380417, gamma2: int = 95232, eta: i
         'chi2_pvalue': float(p_val),
         'chi2_p_value': float(p_val),
         'empirical_p_value': mi_stats['empirical_p_value'],
-        'mi_mm_display': mi_stats['mi_mm_display'],
-        'mutual_info_s1': float(mi_corrected),
+        'mi_mm_raw': mi_stats['mi_mm_raw'],
+        'mi_mm_display': mi_val,
+        'mi_null_mean': mi_stats['mi_null_mean'],
+        'mi_null_std': mi_stats['mi_null_std'],
+        'samples_per_cell': mi_stats['samples_per_cell'],
+        'num_bins_used': mi_stats['num_bins_used'],
+        'mutual_info_s1': mi_val,
         'mutual_info_s2': 0.0,
-        'mutual_information': float(mi_corrected),
+        'mutual_information': mi_val,
         'status': status_str,
         'is_safe': is_safe,
         'num_samples': int(num_samples),

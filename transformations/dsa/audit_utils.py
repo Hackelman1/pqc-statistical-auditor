@@ -71,6 +71,8 @@ def compute_mutual_information_robust(
             f"verifica el protocolo de muestreo del experimento que llama a esta función."
         )
     N = len(s_vec)
+    if N == 0:
+        raise ValueError("s_vec y out_vec no pueden estar vacíos (N=0).")
 
     # 1. Agrupamiento adaptativo seguro ante NoneType
     if num_bins is not None and len(np.unique(out_vec)) > num_bins:
@@ -81,28 +83,24 @@ def compute_mutual_information_robust(
     else:
         out_binned = out_vec
 
-    # 2. Histograma conjunto y probabilidades
-    s_states, s_counts = np.unique(s_vec, return_counts=True)
-    out_states, out_counts = np.unique(out_binned, return_counts=True)
+    # 2. Histograma conjunto y probabilidades mediante remapeo exacto de índices
+    _, s_inv, s_counts = np.unique(s_vec, return_inverse=True, return_counts=True)
+    _, out_inv, out_counts = np.unique(out_binned, return_inverse=True, return_counts=True)
 
-    K_X = len(s_states)
-    K_Y = len(out_states)
+    K_X = len(s_counts)
+    K_Y = len(out_counts)
     K_XY = K_X * K_Y
 
-    bins_s = np.append(s_states, s_states[-1] + 1) - 0.5
-    bins_out = np.append(out_states, out_states[-1] + 1) - 0.5
-
-    joint_hist, _, _ = np.histogram2d(s_vec, out_binned, bins=[bins_s, bins_out])
+    joint_hist = np.bincount(s_inv * K_Y + out_inv, minlength=K_XY).reshape(K_X, K_Y)
 
     p_xy = joint_hist / N
     p_x = s_counts / N
     p_y = out_counts / N
+    p_outer = np.outer(p_x, p_y)
 
     # MI Plug-in (bits)
     mask = p_xy > 0
-    mi_plugin = np.sum(
-        p_xy[mask] * np.log2(p_xy[mask] / (p_x[:, None] * p_y[None, :])[mask])
-    )
+    mi_plugin = np.sum(p_xy[mask] * np.log2(p_xy[mask] / p_outer[mask]))
 
     # Corrección Miller-Madow exacta en BITS (dividida por ln 2)
     bias_mm_bits = (K_XY - K_X - K_Y + 1) / (2 * N * np.log(2))
@@ -111,17 +109,12 @@ def compute_mutual_information_robust(
     # 3. Permutaciones con signo (sin recorte prematuro por Jensen)
     mi_null_raw_list = []
     for _ in range(n_permutations):
-        s_shuffled = rng.permutation(s_vec)
-        joint_null, _, _ = np.histogram2d(
-            s_shuffled, out_binned, bins=[bins_s, bins_out]
-        )
+        s_shuffled = rng.permutation(s_inv)
+        joint_null = np.bincount(s_shuffled * K_Y + out_inv, minlength=K_XY).reshape(K_X, K_Y)
         p_xy_null = joint_null / N
         mask_null = p_xy_null > 0
         mi_null_plugin = np.sum(
-            p_xy_null[mask_null]
-            * np.log2(
-                p_xy_null[mask_null] / (p_x[:, None] * p_y[None, :])[mask_null]
-            )
+            p_xy_null[mask_null] * np.log2(p_xy_null[mask_null] / p_outer[mask_null])
         )
         mi_null_raw_list.append(mi_null_plugin - bias_mm_bits)
 

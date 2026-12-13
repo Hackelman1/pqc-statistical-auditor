@@ -60,8 +60,8 @@ Esta **aproximación asintótica** demuestra que conforme el módulo $q$ crece, 
 ## 5. Teorema de Uniformización Modular LWE
 
 > **Teorema (Uniformización Modular LWE)**:
-> Sea una instancia LWE sobre $\mathbb{Z}_q$ proyectada al anillo modular $\mathbb{Z}_m$. El ruido efectivo observable $e_{\text{efectivo}} = (b_m - A_m s_m) \bmod m$ es el resultado de la convolución circular discreta:
-> $$P(e_{\text{efectivo}}) = P(e \bmod m) \circledast P(k q \bmod m)$$
+> Sea una instancia LWE sobre $\mathbb{Z}_q$ proyectada al anillo modular $\mathbb{Z}_m$. Bajo independencia condicional entre $e \bmod m$ y $-k q \bmod m$ (válida salvo probabilidad de frontera $2\eta/q$ cuando $s \ne 0$), el ruido efectivo observable $e_{\text{efectivo}} = (b_m - A_m s_m) \bmod m$ sigue la convolución circular discreta:
+> $$P(e_{\text{efectivo}}) = P(e \bmod m) \circledast P(-k q \bmod m)$$
 >
 > Si se cumplen las dos condiciones siguientes:
 > 1. **Soporte Algebraico Completo**: $\gcd(q, m) = 1$ (por lo que el subgrupo generado es $\langle q \rangle = \mathbb{Z}_m$).
@@ -73,11 +73,11 @@ Esta **aproximación asintótica** demuestra que conforme el módulo $q$ crece, 
 
 ## 6. Demostración por Convolución Circular
 
-Sea $P_e = P(e \bmod m)$ y $P_{kq} = P(k q \bmod m)$.
-Puesto que $\gcd(q, m) = 1$, la transformación $r \mapsto (r q) \bmod m$ es una permutación biyectiva de $\mathbb{Z}_m$.
-Si $P(k \bmod m) = U(\mathbb{Z}_m)$, entonces $P_{kq} = U(\mathbb{Z}_m)$, es decir, $P_{kq}[j] = 1/m$ para todo $j \in \mathbb{Z}_m$.
+Sea $P_e = P(e \bmod m)$ y $P_{-kq} = P(-k q \bmod m)$.
+Puesto que $\gcd(q, m) = 1$, la transformación $r \mapsto (-r q) \bmod m$ es una permutación biyectiva de $\mathbb{Z}_m$.
+Si $P(k \bmod m) = U(\mathbb{Z}_m)$, entonces $P_{-kq} = U(\mathbb{Z}_m)$, es decir, $P_{-kq}[j] = 1/m$ para todo $j \in \mathbb{Z}_m$.
 
 Calculando la convolución circular para cualquier residuo $r \in \mathbb{Z}_m$:
-$$P(e_{\text{efectivo}})[r] = \sum_{j=0}^{m-1} P_e[j] \cdot P_{kq}[(r - j) \bmod m] = \sum_{j=0}^{m-1} P_e[j] \cdot \frac{1}{m} = \frac{1}{m} \sum_{j=0}^{m-1} P_e[j] = \frac{1}{m} \cdot 1 = \frac{1}{m}$$
+$$P(e_{\text{efectivo}})[r] = \sum_{j=0}^{m-1} P_e[j] \cdot P_{-kq}[(r - j) \bmod m] = \sum_{j=0}^{m-1} P_e[j] \cdot \frac{1}{m} = \frac{1}{m} \sum_{j=0}^{m-1} P_e[j] = \frac{1}{m} \cdot 1 = \frac{1}{m}$$
 
 Por lo tanto, $P(e_{\text{efectivo}}) \equiv U(\mathbb{Z}_m)$, completando la prueba.
