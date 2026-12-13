@@ -151,6 +151,32 @@ class SchemeAuditor:
             'formatted_report': "\n".join(report)
         }
 
+    @classmethod
+    def audit_trace(cls, path: str, **kwargs: Any) -> Dict[str, Any]:
+        """Audita un archivo o directorio de trazas externas PQC (.json, .csv, .npz)."""
+        from pathlib import Path
+        from src.trace_auditor import audit_trace_file, audit_trace_directory
+
+        target = Path(path)
+        if target.is_dir():
+            return audit_trace_directory(target, **kwargs)
+        return audit_trace_file(target, **kwargs)
+
+    @classmethod
+    def run_positive_controls(cls, mode: str = "fast_demo", **kwargs: Any) -> Dict[str, Any]:
+        """Ejecuta el benchmark de controles positivos (bugs inyectados) y negativos limpios."""
+        from src.positive_controls import run_positive_controls_suite
+
+        return run_positive_controls_suite(mode=mode, **kwargs)
+
+    @classmethod
+    def validate_kat(cls, acvp_json_path: Optional[str] = None) -> Dict[str, Any]:
+        """Ejecuta la validación determinista de conformidad NIST FIPS 203 y FIPS 204."""
+        from src.kat_validator import run_kat_validation
+
+        return run_kat_validation(acvp_json_path=acvp_json_path)
+
+
 def analyze_scheme(scheme: str = "Kyber512", transformation: str = "projection", 
                    modulus: int = 6, parameters: Optional[Dict[str, Any]] = None) -> str:
     """
@@ -159,3 +185,18 @@ def analyze_scheme(scheme: str = "Kyber512", transformation: str = "projection",
     res = SchemeAuditor.analyze_scheme(scheme=scheme, transformation=transformation, modulus=modulus, parameters=parameters)
     print(res['formatted_report'])
     return res['formatted_report']
+
+
+def audit_trace(path: str, **kwargs: Any) -> Dict[str, Any]:
+    """Punto de entrada rápido para auditar una traza o directorio externo."""
+    return SchemeAuditor.audit_trace(path=path, **kwargs)
+
+
+def run_positive_controls(mode: str = "fast_demo", **kwargs: Any) -> Dict[str, Any]:
+    """Punto de entrada rápido para el benchmark de controles positivos."""
+    return SchemeAuditor.run_positive_controls(mode=mode, **kwargs)
+
+
+def validate_kat(acvp_json_path: Optional[str] = None) -> Dict[str, Any]:
+    """Punto de entrada rápido para la validación determinista FIPS 203 / FIPS 204."""
+    return SchemeAuditor.validate_kat(acvp_json_path=acvp_json_path)

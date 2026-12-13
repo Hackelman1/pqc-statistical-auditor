@@ -34,13 +34,14 @@
    - La estimación de información mutua $I(S; \text{Salida})$ sobre $B = 256$ binios fija la densidad muestral $N / K_{XY} \ge 217.0$ ($N = 500,000$) y utiliza la corrección exacta en bits:
      $$\text{Bias}_{\text{MM}} = \frac{K_{XY} - K_X - K_Y + 1}{2 N \ln 2}$$
 
-5. **Modelo Estadístico de Datos**:
-   - El análisis está restringido exclusivamente al modelo estadístico de datos observables y algoritmos numéricos. No evalúa ataques físicos de canal lateral (DPA, SPA, tiempos de microarquitectura) ni inyección de fallos.
+5. **Modelo Estadístico de Datos vs. Trazas Externas y Análisis Físico**:
+   - El framework soporta ahora **ingesta de trazas externas reales** (`.json`, `.csv`, `.npz` y payloads hexadecimales FIPS 203 mediante `src/trace_auditor.py`) y **validación determinista de conformidad NIST FIPS 203 / FIPS 204** (`src/kat_validator.py`), así como calibración empírica de potencia mediante controles positivos (`src/positive_controls.py`).
+   - No obstante, el análisis sigue restringido al dominio numérico de salidas/trazas observables: no sustituye una auditoría formal de tiempo constante en ensamblador/C/AVX2 ni evalúa ataques físicos de canal lateral (consumo DPA/SPA o radiación electromagnética).
 
 ---
 
 ## 3. Declaración de Integridad Metodológica
 
-El objetivo exclusivo de este framework es proporcionar una **caracterización rigurosa y reproducible de la física probabilística del envoltorio modular** en proyecciones LWE y auditorías de implementación en ML-KEM (FIPS 203) y ML-DSA (FIPS 204), estableciendo el límite matemático exacto entre proyecciones que conservan estructura y proyecciones que uniformizan el ruido.
+El objetivo exclusivo de este framework es proporcionar una **caracterización rigurosa y reproducible de la física probabilística del envoltorio modular** en proyecciones LWE y auditorías estadísticas (sintéticas o de trazas externas) y de conformidad aritmética en ML-KEM (FIPS 203) y ML-DSA (FIPS 204), estableciendo el límite matemático exacto entre proyecciones que conservan estructura y proyecciones que uniformizan el ruido.
 
 
