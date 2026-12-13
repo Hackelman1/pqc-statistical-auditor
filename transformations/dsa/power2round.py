@@ -57,26 +57,34 @@ def _compute_corrected_mutual_info(x: np.ndarray, y_idx: np.ndarray, K_y: int, n
 
 def audit_power2round_transformation(q: int = 8380417, d: int = 13, eta: int = 2,
                                       num_samples: int = 500000, seed: int = 42,
-                                      fast: bool = False, export_csv: bool = True) -> Dict[str, Any]:
+                                      fast: bool = False, n_permutations: int = None,
+                                      export_csv: bool = True) -> Dict[str, Any]:
     """
     Ejecuta el test de auditoría estadística sobre la función Power2Round de ML-DSA (FIPS 204).
     Mide la uniformidad de t0 y la ausencia de filtración de información mutua I(S1; t0) e I(S2; t0).
     """
+    from transformations.dsa.audit_utils import (
+        compute_mutual_information_robust,
+        choose_num_bins,
+        aggregate_sweep_p_value,
+    )
+
     if fast and num_samples == 500000:
         num_samples = 10000
 
-    np.random.seed(seed)
+    rng = np.random.default_rng(seed)
+    n_perms = n_permutations if n_permutations is not None else (500 if num_samples >= 10000 else 50)
 
     # 1. Generación del Dataset Sintético (simulando clave pública t = A*S1 + S2 mod q)
     l = 4 if eta == 2 else 6
-    s1_vec = np.random.randint(-eta, eta + 1, size=(num_samples, l), dtype=np.int64)
+    s1_vec = rng.integers(-eta, eta + 1, size=(num_samples, l), dtype=np.int64)
     mask_zero = np.all(s1_vec == 0, axis=1)
     if np.any(mask_zero):
         s1_vec[mask_zero, 0] = 1
 
-    a_vec = np.random.randint(0, q, size=(num_samples, l), dtype=np.int64)
+    a_vec = rng.integers(0, q, size=(num_samples, l), dtype=np.int64)
     dot = np.sum(a_vec * s1_vec, axis=1) % q
-    s2 = np.random.randint(-eta, eta + 1, size=num_samples, dtype=np.int64)
+    s2 = rng.integers(-eta, eta + 1, size=num_samples, dtype=np.int64)
 
     t = (dot + s2) % q
     s1 = s1_vec[:, 0]
@@ -88,51 +96,70 @@ def audit_power2round_transformation(q: int = 8380417, d: int = 13, eta: int = 2
     K = 2**d
     t0_idx = (t0 + (2**(d-1) - 1)).astype(np.int64)
 
-    counts = np.bincount(t0_idx, minlength=K)
-    emp_pmf = counts / float(num_samples)
-    unif_pmf = np.full(K, 1.0 / K)
-
-    # Entropía de Shannon
-    nz_p = emp_pmf[emp_pmf > 0]
+    # Entropía de Shannon nativa
+    counts_native = np.bincount(t0_idx, minlength=K)
+    emp_pmf_native = counts_native / float(num_samples)
+    nz_p = emp_pmf_native[emp_pmf_native > 0]
     h_t0 = float(-np.sum(nz_p * np.log2(nz_p)))
     max_h = float(np.log2(K))
 
-    # Distancia de Variación Total (TVD)
-    tvd = float(0.5 * np.sum(np.abs(emp_pmf - unif_pmf)))
+    # TVD y Chi-Cuadrado en B_chi = min(256, K) bines con capacidad exacta
+    B_chi = min(256, K)
+    bin_idx = (t0_idx * B_chi) // K
+    bin_counts = np.bincount(bin_idx, minlength=B_chi)
+    bin_caps = np.bincount((np.arange(K, dtype=np.int64) * B_chi) // K, minlength=B_chi)
+    emp_pmf_binned = bin_counts / float(num_samples)
+    exp_pmf_binned = bin_caps / float(K)
+    tvd = float(0.5 * np.sum(np.abs(emp_pmf_binned - exp_pmf_binned)))
 
-    # Test de Chi-Cuadrado
-    exp_counts = unif_pmf * num_samples
-    exp_counts = np.maximum(exp_counts, 1e-6)
-    chi2_stat, p_val = chisquare(counts, f_exp=exp_counts)
+    exp_counts = np.maximum(exp_pmf_binned * num_samples, 1e-6)
+    chi2_stat, p_val = chisquare(bin_counts, f_exp=exp_counts)
 
-    # Información Mutua Dual I(S1; t0) e I(S2; t0) con corrección de Miller-Madow
-    mi_s1 = _compute_corrected_mutual_info(s1, t0_idx, K, num_samples)
-    mi_s2 = _compute_corrected_mutual_info(s2, t0_idx, K, num_samples)
+    # 4. Información Mutua Dual Robusta I(S1; t0) e I(S2; t0) con Bines Densos
+    K_X = max(len(np.unique(s1)), len(np.unique(s2)))
+    b_cap = min(256, K)
+    if num_samples / float(max(1, K_X * b_cap)) >= 50.0:
+        num_bins_mi = b_cap
+    else:
+        num_bins_mi = choose_num_bins(K_X, K, num_samples, target_density=50.0)
+        if num_bins_mi is not None:
+            num_bins_mi = min(256, num_bins_mi)
 
-    # 4. Criterio de Aceptación (Pass/Fail) e Información Mutua Robusta
-    from transformations.dsa.audit_utils import compute_mutual_information_robust
-    mi_stats = compute_mutual_information_robust(
+    mi_stats_s1 = compute_mutual_information_robust(
         s_vec=s1,
         out_vec=t0_idx,
-        num_bins=min(256, K),
-        n_permutations=500 if num_samples >= 10000 else 50,
+        num_bins=num_bins_mi,
+        n_permutations=n_perms,
+        seed=seed
+    )
+    mi_stats_s2 = compute_mutual_information_robust(
+        s_vec=s2,
+        out_vec=t0_idx,
+        num_bins=num_bins_mi,
+        n_permutations=n_perms,
         seed=seed
     )
 
-    mi_threshold = 5e-3 if num_samples >= 500000 else 0.05
-    p_val_ok = (p_val > 0.01) or (num_samples < 50000)
+    mi_s1 = float(mi_stats_s1['mi_mm_display'])
+    mi_s2 = float(mi_stats_s2['mi_mm_display'])
+    empirical_p = float(aggregate_sweep_p_value([
+        mi_stats_s1['empirical_p_value'],
+        mi_stats_s2['empirical_p_value'],
+    ]))
 
-    is_safe = bool((mi_s1 < mi_threshold) and (mi_s2 < mi_threshold) and p_val_ok)
+    p_val_ok = (p_val > 0.01) or (num_samples < 50000)
+    is_safe = bool((empirical_p > 0.01) and p_val_ok)
     scheme_name = "ML-DSA-44" if eta == 2 else "ML-DSA-65/87"
     status_str = "PASS" if is_safe else "FAIL"
 
     if is_safe:
         interpretation = (f"Power2Round low-part t0 reveals no secret leakage "
-                          f"(MI_s1={mi_s1:.6f}, MI_s2={mi_s2:.6f} bits) and retains uniform distribution "
-                          f"(p={float(p_val):.4f}) [{status_str}]")
+                          f"(MI_s1={mi_s1:.6f}, MI_s2={mi_s2:.6f} bits, p_perm={empirical_p:.4f}) "
+                          f"and retains uniform distribution (p_chi2={float(p_val):.4f}) [{status_str}]")
     else:
         interpretation = (f"WARNING: Observable leakage or non-uniformity detected in Power2Round low-part t0 "
-                          f"(MI_s1={mi_s1:.6f}, MI_s2={mi_s2:.6f} bits, p={float(p_val):.4f}) [{status_str}]")
+                          f"(MI_s1={mi_s1:.6f}, MI_s2={mi_s2:.6f} bits, p_perm={empirical_p:.4f}, "
+                          f"p_chi2={float(p_val):.4f}) [{status_str}]")
 
     param_str = f"d={d}, eta={eta}"
 
@@ -152,10 +179,16 @@ def audit_power2round_transformation(q: int = 8380417, d: int = 13, eta: int = 2
         'chi2_stat': float(chi2_stat),
         'chi2_pvalue': float(p_val),
         'chi2_p_value': float(p_val),
-        'empirical_p_value': mi_stats['empirical_p_value'],
-        'mi_mm_display': mi_stats['mi_mm_display'],
-        'mutual_info_s1': float(mi_s1),
-        'mutual_info_s2': float(mi_s2),
+        'empirical_p_value': empirical_p,
+        'empirical_p_value_s1': mi_stats_s1['empirical_p_value'],
+        'empirical_p_value_s2': mi_stats_s2['empirical_p_value'],
+        'mi_mm_display': float(max(mi_s1, mi_s2)),
+        'mi_null_mean': mi_stats_s1['mi_null_mean'],
+        'mi_null_std': mi_stats_s1['mi_null_std'],
+        'samples_per_cell': mi_stats_s1['samples_per_cell'],
+        'num_bins_used': mi_stats_s1['num_bins_used'],
+        'mutual_info_s1': mi_s1,
+        'mutual_info_s2': mi_s2,
         'mutual_information': float(max(mi_s1, mi_s2)),
         'status': status_str,
         'is_safe': is_safe,

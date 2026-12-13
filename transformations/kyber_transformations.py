@@ -5,24 +5,24 @@ from typing import Dict, Tuple, Union, List
 def compress_q(x: Union[int, np.ndarray], q: int = 3329, d: int = 10) -> Union[int, np.ndarray]:
     """
     Función Compress_d(x) según FIPS 203 (ML-KEM):
-    Compress_d(x) = round((2^d / q) * (x mod q)) mod 2^d
+    Compress_d(x) = round((2^d / q) * (x mod q)) mod 2^d (redondeo exacto half-up)
     """
-    scale = (1 << d) / float(q)
-    res = np.round(scale * (x % q)).astype(int) % (1 << d)
-    if isinstance(x, (int, np.integer)):
-        return int(res)
-    return res
+    is_scalar = isinstance(x, (int, np.integer))
+    x_arr = np.asarray(x, dtype=np.int64) % q
+    res = (((x_arr << (d + 1)) + q) // (2 * q)) % (1 << d)
+    return int(res) if is_scalar else res.astype(int)
 
 def decompress_q(y: Union[int, np.ndarray], q: int = 3329, d: int = 10) -> Union[int, np.ndarray]:
     """
     Función Decompress_d(y) según FIPS 203 (ML-KEM):
-    Decompress_d(y) = round((q / 2^d) * y) mod q
+    Decompress_d(y) = round((q / 2^d) * y) mod q (redondeo exacto half-up)
     """
-    scale = float(q) / (1 << d)
-    res = np.round(scale * y).astype(int) % q
-    if isinstance(y, (int, np.integer)):
-        return int(res)
-    return res
+    is_scalar = isinstance(y, (int, np.integer))
+    if d == 0:
+        return 0 if is_scalar else np.zeros_like(np.asarray(y, dtype=int))
+    y_arr = np.asarray(y, dtype=np.int64) % (1 << d)
+    res = (((y_arr * q) + (1 << (d - 1))) >> d) % q
+    return int(res) if is_scalar else res.astype(int)
 
 def modular_reduce(x: Union[int, np.ndarray], q: int = 3329, mode: str = "exact") -> Union[int, np.ndarray]:
     """
@@ -30,17 +30,21 @@ def modular_reduce(x: Union[int, np.ndarray], q: int = 3329, mode: str = "exact"
     Modos:
     - 'exact': x mod q estándar en [0, q-1]
     - 'centered': x mod q en [-(q-1)//2, (q-1)//2]
-    - 'biased': Simula una reducción imprecisa o con desbordamiento impreciso en implementación.
+    - 'biased': Simula una reducción imprecisa o truncamiento de frontera en implementación.
     """
     if mode == "exact":
         res = x % q
     elif mode == "centered":
         res = (x + (q // 2)) % q - (q // 2)
     elif mode == "biased":
-        # Simula sesgo de redondeo/reducción imperfecta (ej. Barrett/Montgomery truncado)
+        # Simula sesgo de reducción imperfecta en frontera superior (ej. Barrett/Montgomery truncado)
         raw = x % q
-        bias = np.where(raw > (q // 2), 1, 0) if isinstance(raw, np.ndarray) else (1 if raw > (q // 2) else 0)
-        res = (raw - bias) % q
+        shift = min(64, max(1, q // 4))
+        threshold = max(1, q - shift)
+        if isinstance(raw, np.ndarray):
+            res = np.where(raw >= threshold, raw - shift, raw) % q
+        else:
+            res = (raw - shift) % q if raw >= threshold else raw
     else:
         raise ValueError(f"Modo de reducción desconocido: {mode}")
     return res
@@ -134,29 +138,29 @@ def compute_kl_divergence(p: np.ndarray, q_dist: np.ndarray, eps: float = 1e-12)
 
 def compute_mutual_information(x: np.ndarray, y: np.ndarray, bins_x: int = None, bins_y: int = None) -> float:
     """
-    Calcula la Información Mutua I(X; Y) = H(X) + H(Y) - H(X, Y) en bits.
+    Calcula la Información Mutua I(X; Y) = H(X) + H(Y) - H(X, Y) en bits
+    remapeando estados discretos reales sin inflado artificial de bines vacíos.
     """
-    flat_x = x.flatten()
-    flat_y = y.flatten()
-    
-    if bins_x is None:
-        bins_x = int(np.max(flat_x)) + 1 if len(flat_x) > 0 else 1
-    if bins_y is None:
-        bins_y = int(np.max(flat_y)) + 1 if len(flat_y) > 0 else 1
-        
-    hist2d, _, _ = np.histogram2d(flat_x, flat_y, bins=[bins_x, bins_y])
-    pxy = hist2d / np.sum(hist2d)
-    
-    px = np.sum(pxy, axis=1)
-    py = np.sum(pxy, axis=0)
-    
-    px_nz = px[px > 0]
-    py_nz = py[py > 0]
-    hx = -np.sum(px_nz * np.log2(px_nz))
-    hy = -np.sum(py_nz * np.log2(py_nz))
-    
-    pxy_nz = pxy[pxy > 0]
-    hxy = -np.sum(pxy_nz * np.log2(pxy_nz))
-    
-    mi = max(0.0, float(hx + hy - hxy))
-    return mi
+    flat_x = np.asarray(x).flatten()
+    flat_y = np.asarray(y).flatten()
+
+    if len(flat_x) == 0 or len(flat_y) == 0:
+        return 0.0
+    if len(flat_x) != len(flat_y):
+        raise ValueError(f"x ({len(flat_x)}) e y ({len(flat_y)}) deben tener la misma longitud")
+
+    _, x_inv, x_counts = np.unique(flat_x, return_inverse=True, return_counts=True)
+    _, y_inv, y_counts = np.unique(flat_y, return_inverse=True, return_counts=True)
+
+    K_X = len(x_counts)
+    K_Y = len(y_counts)
+    N = len(flat_x)
+
+    joint_counts = np.bincount(x_inv * K_Y + y_inv, minlength=K_X * K_Y).reshape(K_X, K_Y)
+    pxy = joint_counts / float(N)
+    px = x_counts / float(N)
+    py = y_counts / float(N)
+
+    mask = pxy > 0
+    mi = float(np.sum(pxy[mask] * np.log2(pxy[mask] / np.outer(px, py)[mask])))
+    return max(0.0, mi)

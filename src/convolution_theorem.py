@@ -7,7 +7,7 @@ from src.subgroup_analysis import SubgroupAnalysis
 class ConvolutionTheorem:
     """
     Módulo 2 de la Fase 5: Demostración del Teorema por Convolución Circular.
-    Demuestra que P(e_eff) = P(e mod m) * P(k*q mod m) resulta aproximadamente uniforme
+    Demuestra que P(e_eff) = P(e mod m) * P(-k*q mod m) resulta aproximadamente uniforme
     cuando P(k mod m) es uniforme y gcd(q, m) = 1.
     """
 
@@ -25,19 +25,19 @@ class ConvolutionTheorem:
     @classmethod
     def verify_uniformization(cls, e_pmf: np.ndarray, wrap_pmf: np.ndarray, q: int, m: int) -> Dict:
         """
-        Calcula P(k*q mod m) a partir de P(k mod m) y realiza la convolución con P(e mod m).
+        Calcula P(-k*q mod m) a partir de P(k mod m) y realiza la convolución con P(e mod m).
         Verifica si el resultado converge a la distribución uniforme en Z_m (si gcd=1) o en G(q,m) (si gcd>1).
         """
         gcd_val = math.gcd(q, m)
         is_full = (gcd_val == 1)
 
-        # Mapear P(k mod m) a P(kq mod m)
+        # Mapear P(k mod m) a P(-k*q mod m) ya que e_eff ≡ (e - k*q) (mod m)
         kq_pmf = np.zeros(m, dtype=float)
         for k_val, p_val in enumerate(wrap_pmf):
-            target_res = (k_val * q) % m
+            target_res = (-k_val * q) % m
             kq_pmf[target_res] += p_val
 
-        # Convolución circular P(e mod m) * P(kq mod m)
+        # Convolución circular P(e mod m) * P(-k*q mod m)
         eff_pmf = cls.circular_convolution(e_pmf, kq_pmf, m)
 
         unif_pmf = np.full(m, 1.0 / m)

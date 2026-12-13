@@ -43,7 +43,7 @@ class WrappingAnalysis:
 
             # y = A*s + e en Z (sin mod q)
             y = A.dot(s) + e
-            k = np.floor(y / q).astype(int)
+            k = (y // q).astype(int)
             k_mod6 = k % self.mod
 
             k_samples.append(k_mod6)

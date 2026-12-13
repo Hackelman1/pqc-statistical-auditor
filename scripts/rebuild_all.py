@@ -1,39 +1,58 @@
+import argparse
 import os
 import sys
 import subprocess
 from pathlib import Path
 
-def rebuild_all():
+
+def rebuild_all(mode: str | None = None):
     """
-    Script maestro de reconstrucción desde cero para la Release v1.0.
+    Script maestro de reconstrucción desde cero para la Release v2.0.
     """
     root_dir = Path(__file__).resolve().parent.parent
     os.chdir(root_dir)
+    env = {**os.environ, "PYTHONPATH": str(root_dir)}
 
     print("==========================================================================")
-    print(" RECONSTRUCCIÓN COMPLETA Y VALIDACIÓN DESDE CERO (Release v1.0)")
+    print(" RECONSTRUCCIÓN COMPLETA Y VALIDACIÓN DESDE CERO (Release v2.0)")
     print("==========================================================================")
 
     # 1. Limpieza de resultados previos
-    print("\n[Paso 1/3] Limpiando resultados previos...")
+    print("\n[Paso 1/4] Limpiando resultados previos...")
     clean_script = root_dir / "scripts" / "clean_results.py"
-    res_clean = subprocess.run([sys.executable, str(clean_script)], capture_output=True, text=True)
+    res_clean = subprocess.run([sys.executable, str(clean_script)], capture_output=True, text=True, env=env)
     if res_clean.returncode != 0:
         print(f"ERROR al limpiar resultados: {res_clean.stderr}")
         sys.exit(1)
     print(res_clean.stdout.strip())
 
-    # 2. Ejecución de la suite completa
-    print("\n[Paso 2/3] Ejecutando suite de experimentos y auditorías (run_all_experiments.py)...")
+    # 2. Ejecución de pruebas unitarias
+    print("\n[Paso 2/4] Ejecutando suite de pruebas unitarias (pytest tests/)...")
+    res_test = subprocess.run(
+        [sys.executable, "-m", "pytest", "tests/", "-v", "--disable-warnings"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    print(res_test.stdout)
+    if res_test.returncode != 0:
+        print(f"ERROR en pruebas unitarias: {res_test.stderr}")
+        sys.exit(1)
+
+    # 3. Ejecución de la suite completa
+    print("\n[Paso 3/4] Ejecutando suite de experimentos y auditorías (run_all_experiments.py)...")
     runner_script = root_dir / "run_all_experiments.py"
-    res_run = subprocess.run([sys.executable, str(runner_script)], capture_output=True, text=True)
+    cmd_run = [sys.executable, str(runner_script)]
+    if mode is not None:
+        cmd_run.extend(["--mode", mode])
+    res_run = subprocess.run(cmd_run, capture_output=True, text=True, env=env)
     print(res_run.stdout)
     if res_run.returncode != 0:
         print(f"ERROR durante la ejecución: {res_run.stderr}")
         sys.exit(1)
 
-    # 3. Verificación de artefactos generados
-    print("\n[Paso 3/3] Verificando integridad de artefactos exportados...")
+    # 4. Verificación de artefactos generados
+    print("\n[Paso 4/4] Verificando integridad de artefactos exportados...")
     results_dir = root_dir / "results"
     required_files = [
         "final_table.csv",
@@ -54,8 +73,17 @@ def rebuild_all():
 
     print("SUCCESS: Todos los artefactos fueron verificados e inspeccionados correctamente.")
     print("==========================================================================")
-    print(" RECONSTRUCCIÓN COMPLETA CONCLUIDA EXITOSAMENTE (Release v1.0 Listo)")
+    print(" RECONSTRUCCIÓN COMPLETA CONCLUIDA EXITOSAMENTE (Release v2.0 Listo)")
     print("==========================================================================")
 
+
 if __name__ == '__main__':
-    rebuild_all()
+    parser = argparse.ArgumentParser(description="Reconstrucción completa desde cero (Release v2.0)")
+    parser.add_argument(
+        "--mode",
+        choices=["fast_demo", "full_paper"],
+        default=None,
+        help="Modo de ejecución pasado a run_all_experiments.py",
+    )
+    args = parser.parse_args()
+    rebuild_all(mode=args.mode)

@@ -1,11 +1,37 @@
+import argparse
 import logging
 import sys
 from pathlib import Path
 import pandas as pd
+import yaml
 from transformations.dsa.audit_utils import apply_fdr_control
 from src.experiments_lwe import run_lwe_suite          # Experimentos A a P (LWE - 16)
 from transformations.kem.audit_kem import run_kem_suite # Experimentos T a W (ML-KEM - 4)
 from transformations.dsa.audit_dsa import run_dsa_suite # Auditoría ML-DSA (FIPS 204 - 3)
+
+
+def load_config(mode_override: str | None = None) -> dict:
+    cfg_path = Path(__file__).resolve().parent / "config" / "default.yaml"
+    cfg = {}
+    if cfg_path.exists():
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            cfg = yaml.safe_load(f) or {}
+
+    mode = mode_override or cfg.get("mode", "full_paper")
+    modes = cfg.get("modes", {})
+    default_params = (
+        {"N": 10000, "B": 256, "P": 20, "seed": 42}
+        if mode == "fast_demo"
+        else {"N": 500000, "B": 256, "P": 500, "seed": 42}
+    )
+    mode_params = modes.get(mode, default_params)
+    return {
+        "mode": mode,
+        "N": int(mode_params.get("N", default_params["N"])),
+        "B": int(mode_params.get("B", default_params["B"])),
+        "P": int(mode_params.get("P", default_params["P"])),
+        "seed": int(mode_params.get("seed", default_params["seed"])),
+    }
 
 
 def save_suite_table(results_list: list[dict], relative_csv_path: str):
@@ -55,7 +81,7 @@ def save_dsa_table(dsa_results: list[dict], relative_csv_path: str):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     records = []
     for parent in dsa_results:
-        q_val = parent.get("fdr_q_value", 0.5149)
+        q_val = parent["fdr_q_value"]
         for sub in parent.get("sub_results", []):
             sub["fdr_q_value"] = q_val
             sub["status"] = "PASS" if q_val > 0.05 else "WARNING"
@@ -69,29 +95,40 @@ def save_dsa_table(dsa_results: list[dict], relative_csv_path: str):
         save_suite_table(dsa_results, relative_csv_path)
 
 
-def main():
+def main(mode_override: str | None = None):
+    cfg = load_config(mode_override)
+    mode = cfg["mode"]
+    N = cfg["N"]
+    B = cfg["B"]
+    P = cfg["P"]
+    seed = cfg["seed"]
+    kem_trials = 200 if mode == "full_paper" else 50
+
     # 1. Logger para consola
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
         handlers=[logging.StreamHandler(sys.stdout)]
     )
-    logging.info("Iniciando pipeline de ejecución global (23 Experimentos)...")
+    logging.info(
+        f"Iniciando pipeline de ejecución global (23 Experimentos) "
+        f"[mode={mode}, N={N}, B={B}, P={P}, seed={seed}]..."
+    )
     
     global_results_pool = []
     
     # 2. Recolección y etiquetado explícito de procedencia
-    lwe_results = run_lwe_suite()
+    lwe_results = run_lwe_suite(mode=mode, N=N, B=B, P=P, seed=seed)
     for r in lwe_results:
         r["suite"] = "lwe"
     global_results_pool.extend(lwe_results)
     
-    kem_results = run_kem_suite()
+    kem_results = run_kem_suite(trials=kem_trials, n_permutations=P, seed=seed)
     for r in kem_results:
         r["suite"] = "kem"
     global_results_pool.extend(kem_results)
     
-    dsa_results = run_dsa_suite()
+    dsa_results = run_dsa_suite(num_samples=N, n_permutations=P, seed=seed)
     for r in dsa_results:
         r["suite"] = "dsa"
     global_results_pool.extend(dsa_results)
@@ -134,4 +171,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Pipeline global de auditoría estadística PQC (M=23)")
+    parser.add_argument(
+        "--mode",
+        choices=["fast_demo", "full_paper"],
+        default=None,
+        help="Sobreescribe el modo definido en config/default.yaml",
+    )
+    args = parser.parse_args()
+    main(mode_override=args.mode)

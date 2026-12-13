@@ -56,5 +56,5 @@ class Comparators:
             'advantage_over_random_pct': float(advantage),
             'mean_llr': mle_results['mean_llr'],
             'prior_entropy_bits': b2['prior_entropy_bits'],
-            'search_space_reduction_ratio': float((6.0 / 3329.0) ** n)  # q=3329 -> 6
+            'search_space_reduction_ratio': float((float(mod) / 3329.0) ** n)  # q=3329 -> mod
         }

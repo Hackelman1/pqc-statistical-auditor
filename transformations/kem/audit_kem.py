@@ -4,24 +4,26 @@ from schemes.module_lwe.parameters import KYBER_512
 from transformations.dsa.audit_utils import aggregate_sweep_p_value, compute_mutual_information_robust
 
 
-def run_kem_suite() -> List[Dict[str, Any]]:
+def run_kem_suite(
+    trials: int = 200, n_permutations: int = 500, seed: int = 42
+) -> List[Dict[str, Any]]:
     """Ejecuta la suite de auditoría ML-KEM / Kyber (FIPS 203) (Experimentos T a W - 4 Experimentos)."""
-    auditor = KyberTransformAuditor(params=KYBER_512, seed=42)
+    auditor = KyberTransformAuditor(params=KYBER_512, seed=seed)
 
-    # Exp T - Compresión
-    res_t = auditor.audit_compression_bias(d=10, trials=50)
+    # Exp T - Compresión (Compress_10)
+    res_t = auditor.audit_compression_bias(d=10, trials=trials, n_permutations=n_permutations)
     res_t["experiment_id"] = "Exp_T_Kyber_Compress"
 
-    # Exp U - Redondeo
-    res_u = auditor.audit_rounding_bias(d=10, trials=50)
+    # Exp U - Redondeo round-trip
+    res_u = auditor.audit_rounding_bias(d=10, trials=trials, n_permutations=n_permutations)
     res_u["experiment_id"] = "Exp_U_Kyber_Rounding"
 
-    # Exp V - Reducción Modular
-    res_v = auditor.audit_modular_reduction(trials=50, reduction_type="biased")
+    # Exp V - Reducción Modular sesgada (verifica ausencia de fuga de secreto pese a sesgo marginal)
+    res_v = auditor.audit_modular_reduction(trials=trials, reduction_type="biased", n_permutations=n_permutations)
     res_v["experiment_id"] = "Exp_V_Kyber_ModularReduction"
 
-    # Exp W - Pack/Unpack
-    res_w = auditor.audit_pack_unpack_leakage(d=12, trials=50)
+    # Exp W - Pack/Unpack sobre coeficientes comprimidos (ByteEncode_10(Compress_10))
+    res_w = auditor.audit_pack_unpack_leakage(d=10, trials=trials, n_permutations=n_permutations)
     res_w["experiment_id"] = "Exp_W_Kyber_PackUnpack"
 
     return [res_t, res_u, res_v, res_w]

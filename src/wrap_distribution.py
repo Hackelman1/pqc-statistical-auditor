@@ -32,7 +32,7 @@ class WrapDistribution:
         e = inst['e']
 
         y = A.dot(s) + e
-        k = np.floor(y / q).astype(int)
+        k = (y // q).astype(int)
         return k % m
 
     @staticmethod

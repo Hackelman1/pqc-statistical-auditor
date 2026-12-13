@@ -1,7 +1,7 @@
 import itertools
 import numpy as np
+from scipy.special import comb
 from typing import Dict
-from src.noise_model import NoiseModel
 
 class TheoreticalIndependence:
     """
@@ -16,21 +16,14 @@ class TheoreticalIndependence:
         """
         Calcula mediante enumeración exhaustiva la PMF conjunta P(k_m, s_m).
         """
-        # Generar PMF del error CBD(eta) mod q
-        noise_model = NoiseModel(mod=q)
-        cbd_pmf = noise_model.theoretical_cbd_pmf(eta)
-        errors = np.arange(-eta, eta + 1)
-        
-        # Mapear errores a probabilidades
-        # En CBD(eta), p(e) para e in [-eta, eta]
-        # CBD(1): [-1, 0, 1] -> [0.25, 0.5, 0.25]
-        # CBD(2): [-2, -1, 0, 1, 2] -> [1/16, 4/16, 6/16, 4/16, 1/16]
-        if eta == 1:
-            p_e_dict = {-1: 0.25, 0: 0.5, 1: 0.25}
-        elif eta == 2:
-            p_e_dict = {-2: 1/16, -1: 4/16, 0: 6/16, 1: 4/16, 2: 1/16}
-        else:
+        if eta <= 0:
             p_e_dict = {0: 1.0}
+        else:
+            total_outcomes = 2 ** (2 * eta)
+            p_e_dict = {
+                err: float(comb(2 * eta, eta + err) / total_outcomes)
+                for err in range(-eta, eta + 1)
+            }
 
         joint_counts = {}
         s_counts = {}
@@ -52,7 +45,7 @@ class TheoreticalIndependence:
                 dot_val = int(np.dot(A_arr, s_arr))
                 for err, p_err in p_e_dict.items():
                     y = dot_val + err
-                    k_val = int(np.floor(y / q)) % m
+                    k_val = int(y // q) % m
 
                     weight = p_A * p_s * p_err
                     total_weight += weight

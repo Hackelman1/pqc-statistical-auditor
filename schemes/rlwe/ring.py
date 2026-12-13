@@ -15,19 +15,11 @@ class PolynomialRing:
         Multiplicación de polinomios en Z_q[x] / (x^N + 1).
         a, b son arreglos de coeficientes de tamaño N.
         """
-        res = np.zeros(2 * self.N - 1, dtype=int)
-        for i in range(self.N):
-            for j in range(self.N):
-                res[i + j] = (res[i + j] + int(a[i]) * int(b[j])) % self.q
-
-        # Reducción x^N = -1 (negacyclic)
-        c = np.zeros(self.N, dtype=int)
-        for i in range(self.N):
-            c[i] = res[i]
-        for i in range(self.N - 1):
-            c[i] = (c[i] - res[i + self.N]) % self.q
-
-        return c % self.q
+        full = np.convolve(np.asarray(a, dtype=np.int64), np.asarray(b, dtype=np.int64))
+        c = full[:self.N].copy()
+        if len(full) > self.N:
+            c[:len(full) - self.N] -= full[self.N:]
+        return (c % self.q).astype(int)
 
     def poly_add(self, a: np.ndarray, b: np.ndarray) -> np.ndarray:
         return (a + b) % self.q

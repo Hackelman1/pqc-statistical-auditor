@@ -38,7 +38,7 @@ class LLREvaluator:
         sem_llr = std_llr / np.sqrt(N) if N > 0 else 0.0
 
         # Intervalo de confianza del 95%
-        if N > 1:
+        if N > 1 and sem_llr > 0:
             ci_low, ci_high = stats.t.interval(0.95, df=N-1, loc=mean_llr, scale=sem_llr)
         else:
             ci_low, ci_high = mean_llr, mean_llr

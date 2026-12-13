@@ -19,7 +19,7 @@ from src.mutual_info import MutualInformationCalculator
 from src.comparators import Comparators
 
 from schemes.module_lwe.kyber import ModuleLWEGenerator
-from schemes.module_lwe.parameters import KYBER_512, KYBER_768, KYBER_1024
+from schemes.module_lwe.parameters import KyberParams, KYBER_512, KYBER_768, KYBER_1024
 from schemes.module_lwe.kyber_transform_audit import KyberTransformAuditor
 from transformations.modular_projection import ModuleProjection
 from transformations.dsa.audit_utils import (
@@ -61,38 +61,88 @@ class ExperimentRunner:
             self.B = B
             self.P = P
             self.P_sweep = min(P, 50)
+        self.rng = np.random.default_rng(seed)
         np.random.seed(seed)
 
+    def _sample_lwe_batch(
+        self, batch_size: int, n: int, q: int = None, eta: int = None, m: int = None
+    ) -> Dict[str, np.ndarray]:
+        """Genera un lote vectorizado de instancias LWE independientes (1 fila por instancia)."""
+        q_val = self.q if q is None else q
+        eta_val = self.eta if eta is None else eta
+        m_val = self.mod if m is None else m
+
+        s = self.rng.integers(0, q_val, size=(batch_size, n), dtype=np.int64)
+        A = self.rng.integers(0, q_val, size=(batch_size, n), dtype=np.int64)
+        if eta_val > 0:
+            e = (
+                self.rng.binomial(eta_val, 0.5, size=batch_size)
+                - self.rng.binomial(eta_val, 0.5, size=batch_size)
+            ).astype(np.int64)
+        else:
+            e = np.zeros(batch_size, dtype=np.int64)
+
+        y = np.sum(A * s, axis=1) + e
+        b_q = y % q_val
+        k = y // q_val
+        b_m = b_q % m_val
+        A_m = A % m_val
+        s_m = s % m_val
+        e_eff = (b_m - np.sum(A_m * s_m, axis=1)) % m_val
+        return {
+            "A": A,
+            "s": s,
+            "e": e,
+            "y": y,
+            "b_q": b_q,
+            "k": k,
+            "A_m": A_m,
+            "s_m": s_m,
+            "b_m": b_m,
+            "e_eff": e_eff,
+        }
+
     def run_experiment_a(self, num_instances: int = None, m: int = 100) -> Dict:
-        num_instances = num_instances or self.N
-        eff_model = EffectiveNoiseModel(mod=self.mod)
-        results = eff_model.compare_noise_models(
-            eta=self.eta, num_instances=num_instances, n=2, m=m, q=self.q
-        )
+        num_instances = num_instances if num_instances is not None else max(1, self.N // m)
+
+        # Generación acoplada vectorizada desde una única secuencia de instancias LWE (A_i, s_i, e_i)
+        s = self.rng.integers(0, self.q, size=(num_instances, 2), dtype=np.int64)
+        A = self.rng.integers(0, self.q, size=(num_instances, m, 2), dtype=np.int64)
+        e = (
+            self.rng.binomial(self.eta, 0.5, size=(num_instances, m))
+            - self.rng.binomial(self.eta, 0.5, size=(num_instances, m))
+        ).astype(np.int64)
+
+        y = np.einsum("ijk,ik->ij", A, s) + e
+        k_vec = ((y // self.q) % self.mod).ravel()
+        e_vec = (e % self.mod).ravel()
+        b_m = (y % self.q) % self.mod
+        e_eff_samples = ((b_m - np.einsum("ijk,ik->ij", A % self.mod, s % self.mod)) % self.mod).ravel()
+
+        noise_model = NoiseModel(mod=self.mod)
+        cbd_pmf = noise_model.theoretical_cbd_pmf(eta=self.eta)
+        eff_pmf = np.bincount(e_eff_samples, minlength=self.mod) / float(len(e_eff_samples))
+        unif_pmf = np.full(self.mod, 1.0 / self.mod)
+
+        results = {
+            "cbd_pmf": cbd_pmf.tolist(),
+            "effective_pmf": eff_pmf.tolist(),
+            "uniform_pmf": unif_pmf.tolist(),
+            "entropy_cbd": noise_model.shannon_entropy(cbd_pmf),
+            "entropy_effective": noise_model.shannon_entropy(eff_pmf),
+            "entropy_uniform": float(np.log2(self.mod)),
+            "kl_cbd_vs_uniform": noise_model.kl_divergence(cbd_pmf, unif_pmf),
+            "kl_effective_vs_uniform": noise_model.kl_divergence(eff_pmf, unif_pmf),
+            "kl_effective_vs_cbd": noise_model.kl_divergence(eff_pmf, cbd_pmf),
+            "stat_dist_effective_vs_uniform": float(0.5 * np.sum(np.abs(eff_pmf - unif_pmf))),
+            "stat_dist_effective_vs_cbd": float(0.5 * np.sum(np.abs(eff_pmf - cbd_pmf))),
+            "stat_dist_cbd_vs_uniform": float(0.5 * np.sum(np.abs(cbd_pmf - unif_pmf))),
+            "chi2_effective_vs_uniform": noise_model.chi_squared_test(e_eff_samples, unif_pmf),
+            "chi2_effective_vs_cbd": noise_model.chi_squared_test(e_eff_samples, cbd_pmf),
+        }
+
         wrap_analyser = WrappingAnalysis(mod=self.mod)
-
-        # Generación acoplada desde una única secuencia de instancias LWE (A_i, s_i, e_i)
-        gen = LWEGenerator(n=2, m=m, q=self.q, eta=self.eta, seed=self.seed)
-        k_list, e_list = [], []
-
-        # Extraemos k_i y e_i de la MISMA llamada a generate_instance() por ensayo
-        for _ in range(num_instances):
-            inst = gen.generate_instance()
-            s = inst["s"]
-            A = inst["A"]
-            e = inst["e"]
-
-            y = A.dot(s) + e
-            k = np.floor(y / self.q).astype(int)
-
-            k_list.extend(k % self.mod)
-            e_list.extend(e % self.mod)
-
-        k_vec = np.array(k_list, dtype=int)
-        e_vec = np.array(e_list, dtype=int)
-
-        k_dist = wrap_analyser.analyze_wrap_distribution(k_vec)
-        results["k_analysis"] = k_dist
+        results["k_analysis"] = wrap_analyser.analyze_wrap_distribution(k_vec)
 
         mi_stats = compute_mutual_information_robust(
             s_vec=k_vec,
@@ -251,27 +301,10 @@ class ExperimentRunner:
             base_N = self.N if self.mode == "full_paper" else 10000
             N_eval = max(base_N, int(50.0 * K_X * 2))
 
-            gen = LWEGenerator(n=n, m=m, q=self.q, eta=self.eta)
-            s_list, ab_list = [], []
-
-            for _ in range(N_eval):
-                inst = gen.generate_instance()
-                s_m = inst["s"] % mod
-                A_m = inst["A"] % mod
-                b_m = inst["b"] % mod
-
-                # State index para X = s_m (dimensión n)
-                s_idx = int(np.dot(s_m, mod ** np.arange(n)))
-
-                # State index para Y = (A_m[0], b_m[0])
-                ab_tuple = np.append(A_m[0], b_m[0])
-                ab_idx = int(np.dot(ab_tuple, mod ** np.arange(n + 1)))
-
-                s_list.append(s_idx)
-                ab_list.append(ab_idx)
-
-            s_vec = np.array(s_list, dtype=int)
-            ab_vec = np.array(ab_list, dtype=int)
+            batch = self._sample_lwe_batch(N_eval, n=n, q=self.q, eta=self.eta, m=mod)
+            s_vec = batch["s_m"].dot(mod ** np.arange(n, dtype=np.int64))
+            ab_tuple = np.column_stack([batch["A_m"], batch["b_m"]])
+            ab_vec = ab_tuple.dot(mod ** np.arange(n + 1, dtype=np.int64))
 
             num_b = choose_num_bins(K_X, K_Y, len(s_vec), target_density=50.0)
 
@@ -381,7 +414,7 @@ class ExperimentRunner:
             for m in sample_counts:
                 generator = LWEGenerator(n=n, m=m, q=self.q, eta=self.eta)
                 projection = AlgebraicProjection(target_modulus=self.mod)
-                e_eff_list, s_list = [], []
+                e_eff_list, s_list, s_raw_list, A_list = [], [], [], []
 
                 for _ in range(num_instances):
                     inst = generator.generate_instance()
@@ -392,14 +425,16 @@ class ExperimentRunner:
 
                     e_eff_list.extend(e_eff)
                     s_list.extend([s_idx] * len(e_eff))
+                    s_raw_list.append(s_flat)
+                    A_list.append(proj["A6"])
 
                 e_eff_arr = np.array(e_eff_list, dtype=int)
                 s_arr = np.array(s_list, dtype=int)
 
                 indep = mi_calc.estimate_effective_noise_independence(
                     e_eff_arr,
-                    np.array([[s] for s in s_arr]),
-                    np.ones((len(s_arr), 1)),
+                    np.array(s_raw_list, dtype=int),
+                    np.array(A_list, dtype=int),
                     m=self.mod,
                 )
 
@@ -504,26 +539,27 @@ class ExperimentRunner:
     ) -> Dict:
         summary_h = {}
         sub_p = []
+        rows_per_inst = 100
         for q_val in q_range:
             summary_h[q_val] = {}
             for m_val in m_values:
                 subgroup_info = SubgroupAnalysis.analyze_masking_capacity(
                     q_val, m_val
                 )
-                gen = LWEGenerator(n=2, m=100, q=q_val, eta=self.eta)
-                s_list, eff_list = [], []
+                s = self.rng.integers(0, q_val, size=(num_instances, 2), dtype=np.int64)
+                A = self.rng.integers(0, q_val, size=(num_instances, rows_per_inst, 2), dtype=np.int64)
+                e = (
+                    self.rng.binomial(self.eta, 0.5, size=(num_instances, rows_per_inst))
+                    - self.rng.binomial(self.eta, 0.5, size=(num_instances, rows_per_inst))
+                ).astype(np.int64)
 
-                for _ in range(num_instances):
-                    inst = gen.generate_instance()
-                    proj = GeneralProjection.project_lwe(inst, m_val)
-                    e_eff = proj["e_effective_m"].flatten() % m_val
-                    s_flat = proj["s_m"].flatten() % m_val
-                    s_idx = int(np.dot(s_flat, m_val ** np.arange(len(s_flat))))
-                    s_list.extend([s_idx] * len(e_eff))
-                    eff_list.extend(e_eff)
+                b = (np.einsum("ijk,ik->ij", A, s) + e) % q_val
+                s_m = s % m_val
+                e_eff = ((b % m_val) - np.einsum("ijk,ik->ij", A % m_val, s_m)) % m_val
 
-                s_vec = np.array(s_list, dtype=int)
-                eff_vec = np.array(eff_list, dtype=int)
+                s_idx = s_m[:, 0] + m_val * s_m[:, 1]
+                s_vec = np.repeat(s_idx, rows_per_inst)
+                eff_vec = e_eff.ravel()
 
                 counts = np.bincount(eff_vec % m_val, minlength=m_val)
                 eff_pmf = counts / np.sum(counts)
@@ -543,7 +579,7 @@ class ExperimentRunner:
                 mi_stats = compute_mutual_information_robust(
                     s_vec,
                     eff_vec,
-                    num_bins=self.B,
+                    num_bins=min(self.B, m_val),
                     n_permutations=self.P_sweep,
                     seed=self.seed,
                 )
@@ -572,23 +608,19 @@ class ExperimentRunner:
     ) -> Dict:
         summary_i = {}
         sub_p = []
+        N_eval = 50000 if self.mode == "full_paper" else 10000
         for m_val in m_values:
             gcd_val = math.gcd(q, m_val)
             is_full = gcd_val == 1
 
-            gen = LWEGenerator(n=2, m=1000, q=q, eta=self.eta)
-            inst = gen.generate_instance()
-            e_m = inst["e"] % m_val
-            cbd_pmf_m = np.bincount(e_m, minlength=m_val) / len(e_m)
+            batch = self._sample_lwe_batch(N_eval, n=2, q=q, eta=self.eta, m=m_val)
+            e_m = batch["e"] % m_val
+            cbd_pmf_m = np.bincount(e_m, minlength=m_val) / float(N_eval)
 
-            y = inst["A"].dot(inst["s"]) + inst["e"]
-            k_m = (np.floor(y / q).astype(int) * q) % m_val
-            k_pmf_m = np.bincount(k_m, minlength=m_val) / len(k_m)
+            neg_kq_m = (-batch["k"] * q) % m_val
+            k_pmf_m = np.bincount(neg_kq_m, minlength=m_val) / float(N_eval)
 
-            conv_pmf = np.zeros(m_val)
-            for i in range(m_val):
-                for j in range(m_val):
-                    conv_pmf[(i + j) % m_val] += cbd_pmf_m[i] * k_pmf_m[j]
+            conv_pmf = ConvolutionTheorem.circular_convolution(cbd_pmf_m, k_pmf_m, m_val)
 
             unif_pmf = np.full(m_val, 1.0 / m_val)
             kl_conv = float(
@@ -598,15 +630,11 @@ class ExperimentRunner:
                 )
             )
 
-            s_flat = inst["s"] % m_val
-            s_idx = int(np.dot(s_flat, m_val ** np.arange(len(s_flat))))
-            y_m = (y % m_val).flatten()
-            s_vec = np.full(len(y_m), s_idx, dtype=int)
-
+            s_vec = batch["s_m"][:, 0]
             mi_stats = compute_mutual_information_robust(
                 s_vec,
-                y_m,
-                num_bins=self.B,
+                batch["e_eff"],
+                num_bins=min(self.B, m_val),
                 n_permutations=self.P_sweep,
                 seed=self.seed,
             )
@@ -633,34 +661,27 @@ class ExperimentRunner:
     ) -> Dict:
         summary_j1 = {}
         sub_p = []
+        N_j = 20000 if self.mode == "full_paper" else max(trials, 5000)
         for q_val in q_list:
             summary_j1[q_val] = {}
             for m_val in m_values:
-                k_samples = WrapDistribution.sample_wrap_variable(
-                    q=q_val, m=m_val, n=2, trials=trials, eta=self.eta, seed=self.seed
-                )
+                batch = self._sample_lwe_batch(N_j, n=2, q=q_val, eta=self.eta, m=m_val)
+                k_samples = batch["k"] % m_val
                 anal = WrapDistribution.analyze_wrap_uniformity(k_samples, m_val)
                 gcd_val = math.gcd(q_val, m_val)
 
-                gen = LWEGenerator(n=2, m=trials, q=q_val, eta=self.eta)
-                inst = gen.generate_instance()
-                proj = GeneralProjection.project_lwe(inst, m_val)
-                eff_samples = proj["e_effective_m"]
+                eff_samples = batch["e_eff"]
                 counts_eff = np.bincount(eff_samples % m_val, minlength=m_val)
                 eff_pmf = counts_eff / np.sum(counts_eff)
                 h_eff = float(
                     -np.sum(eff_pmf[eff_pmf > 0] * np.log2(eff_pmf[eff_pmf > 0]))
                 )
 
-                s_flat = inst["s"] % m_val
-                s_idx = int(np.dot(s_flat, m_val ** np.arange(len(s_flat))))
-                k_flat = k_samples.flatten() % m_val
-                s_vec = np.full(len(k_flat), s_idx, dtype=int)
-
+                s_vec = batch["s_m"][:, 0]
                 mi_stats = compute_mutual_information_robust(
                     s_vec,
-                    k_flat,
-                    num_bins=self.B,
+                    k_samples,
+                    num_bins=min(self.B, m_val),
                     n_permutations=self.P_sweep,
                     seed=self.seed,
                 )
@@ -688,19 +709,16 @@ class ExperimentRunner:
     ) -> Dict:
         summary_j2 = {}
         sub_p = []
+        N_j = 20000 if self.mode == "full_paper" else max(trials, 5000)
+        unif_pmf = np.full(m, 1.0 / m)
         for q_val in q_magnitudes:
-            k_samples = WrapDistribution.sample_wrap_variable(
-                q=q_val, m=m, n=2, trials=trials, eta=self.eta, seed=self.seed
-            )
+            batch = self._sample_lwe_batch(N_j, n=2, q=q_val, eta=self.eta, m=m)
+            k_samples = batch["k"] % m
             anal = WrapDistribution.analyze_wrap_uniformity(k_samples, m)
 
-            gen = LWEGenerator(n=2, m=trials, q=q_val, eta=self.eta)
-            inst = gen.generate_instance()
-            proj = GeneralProjection.project_lwe(inst, m)
-            eff_samples = proj["e_effective_m"]
+            eff_samples = batch["e_eff"]
             counts_eff = np.bincount(eff_samples % m, minlength=m)
             eff_pmf = counts_eff / np.sum(counts_eff)
-            unif_pmf = np.full(m, 1.0 / m)
             kl_eff = float(
                 np.sum(
                     eff_pmf[eff_pmf > 0]
@@ -708,15 +726,11 @@ class ExperimentRunner:
                 )
             )
 
-            s_flat = inst["s"] % m
-            s_idx = int(np.dot(s_flat, m ** np.arange(len(s_flat))))
-            k_flat = k_samples.flatten() % m
-            s_vec = np.full(len(k_flat), s_idx, dtype=int)
-
+            s_vec = batch["s_m"][:, 0]
             mi_stats = compute_mutual_information_robust(
                 s_vec,
-                k_flat,
-                num_bins=self.B,
+                k_samples,
+                num_bins=min(self.B, m),
                 n_permutations=self.P_sweep,
                 seed=self.seed,
             )
@@ -761,23 +775,18 @@ class ExperimentRunner:
                 base_N = self.N if self.mode == "full_paper" else 10000
                 N_eval = max(base_N, int(50.0 * K_X * 2))
 
-                gen = LWEGenerator(n=n, m=trials, q=self.q, eta=self.eta)
-                s_list, k_list = [], []
+                s = self.rng.integers(0, self.q, size=(N_eval, n), dtype=np.int64)
+                A = self.rng.integers(0, self.q, size=(N_eval, n, n), dtype=np.int64)
+                e = (
+                    self.rng.binomial(self.eta, 0.5, size=(N_eval, n))
+                    - self.rng.binomial(self.eta, 0.5, size=(N_eval, n))
+                ).astype(np.int64)
 
-                for _ in range(N_eval):
-                    inst = gen.generate_instance()
-                    s_m = inst["s"] % m_val
-                    y_q = inst["A"].dot(inst["s"]) + inst["e"]
-                    k_m = (np.floor(y_q / self.q).astype(int) * self.q) % m_val
-
-                    s_idx = int(np.dot(s_m, m_val ** np.arange(n)))
-                    k_idx = int(np.dot(k_m[:n], m_val ** np.arange(n)))
-
-                    s_list.append(s_idx)
-                    k_list.append(k_idx)
-
-                s_vec = np.array(s_list, dtype=int)
-                k_vec = np.array(k_list, dtype=int)
+                y_q = np.einsum("ijk,ik->ij", A, s) + e
+                k_m = (-(y_q // self.q) * self.q) % m_val
+                powers = m_val ** np.arange(n, dtype=np.int64)
+                s_vec = (s % m_val).dot(powers)
+                k_vec = k_m.dot(powers)
 
                 num_b = choose_num_bins(K_X, K_Y, len(s_vec), target_density=50.0)
 
@@ -813,39 +822,34 @@ class ExperimentRunner:
         summary_l = {}
         sub_p = []
         unif_pmf = np.full(m, 1.0 / m)
+        noise_model = NoiseModel(mod=m)
         N_eval = self.N if self.mode == "full_paper" else max(trials, 1000)
 
         for sec_t in secret_types:
-            s_list, eff_list = [], []
-            for _ in range(N_eval):
-                if sec_t == "uniform":
-                    s = np.random.randint(0, q, size=n)
-                elif sec_t == "cbd":
-                    s = np.random.binomial(2 * self.eta, 0.5, size=n) - self.eta
-                elif sec_t == "binomial":
-                    s = np.random.binomial(q - 1, 0.5, size=n)
-                elif sec_t == "ternary":
-                    s = np.random.choice([-1, 0, 1], size=n)
-                elif sec_t == "fixed":
-                    s = np.ones(n, dtype=int) * (q // 2)
+            if sec_t == "uniform":
+                s = self.rng.integers(0, q, size=(N_eval, n), dtype=np.int64)
+            elif sec_t == "cbd":
+                s = (self.rng.binomial(2 * self.eta, 0.5, size=(N_eval, n)) - self.eta).astype(np.int64)
+            elif sec_t == "binomial":
+                s = self.rng.binomial(q - 1, 0.5, size=(N_eval, n)).astype(np.int64)
+            elif sec_t == "ternary":
+                s = self.rng.choice(np.array([-1, 0, 1], dtype=np.int64), size=(N_eval, n))
+            elif sec_t == "fixed":
+                s = np.full((N_eval, n), q // 2, dtype=np.int64)
+            else:
+                raise ValueError(f"Tipo de secreto desconocido: {sec_t}")
 
-                A = np.random.randint(0, q, size=(1, n))
-                e = np.random.binomial(2 * self.eta, 0.5, size=1) - self.eta
+            A = self.rng.integers(0, q, size=(N_eval, n), dtype=np.int64)
+            e = (self.rng.binomial(2 * self.eta, 0.5, size=N_eval) - self.eta).astype(np.int64)
 
-                b_q = (A.dot(s) + e) % q
-                b_m = b_q % m
-                A_m = A % m
-                s_m = s % m
-                e_eff = (b_m - A_m.dot(s_m)) % m
+            b_q = (np.sum(A * s, axis=1) + e) % q
+            b_m = b_q % m
+            A_m = A % m
+            s_m = s % m
+            e_eff_vec = (b_m - np.sum(A_m * s_m, axis=1)) % m
+            s_vec = s_m[:, 0]
 
-                s_0_scalar = int(s_m[0] % m)
-                s_list.extend([s_0_scalar] * len(e_eff))
-                eff_list.extend(e_eff % m)
-
-            s_vec = np.array(s_list, dtype=int)
-            e_eff_vec = np.array(eff_list, dtype=int)
-
-            counts_eff = np.bincount(e_eff_vec % m, minlength=m)
+            counts_eff = np.bincount(e_eff_vec, minlength=m)
             eff_pmf = counts_eff / np.sum(counts_eff)
             kl_eff = float(
                 np.sum(
@@ -853,11 +857,12 @@ class ExperimentRunner:
                     * np.log2(eff_pmf[eff_pmf > 0] / unif_pmf[eff_pmf > 0])
                 )
             )
+            chi2_unif = noise_model.chi_squared_test(e_eff_vec, unif_pmf)
 
             mi_stats = compute_mutual_information_robust(
                 s_vec,
                 e_eff_vec,
-                num_bins=self.B,
+                num_bins=min(self.B, m),
                 n_permutations=self.P_sweep,
                 seed=self.seed,
             )
@@ -866,12 +871,14 @@ class ExperimentRunner:
                 "secret_type": sec_t,
                 "MI_k_sm": mi_stats["mi_mm_display"],
                 "kl_effective_vs_uniform": kl_eff,
+                "chi2_p_value": chi2_unif["p_value"],
                 "mi_stats": mi_stats,
                 "empirical_p_value": mi_stats["empirical_p_value"],
             }
-            sub_p.append(mi_stats["empirical_p_value"])
+            if sec_t != "fixed":
+                sub_p.append(mi_stats["empirical_p_value"])
 
-        summary_l["empirical_p_value"] = float(aggregate_sweep_p_value(sub_p))
+        summary_l["empirical_p_value"] = float(aggregate_sweep_p_value(sub_p)) if sub_p else 1.0
         return summary_l
 
     def run_experiment_m(
@@ -894,36 +901,30 @@ class ExperimentRunner:
         N_eval = self.N if self.mode == "full_paper" else max(trials, 1000)
 
         for n_type in noise_types:
-            s_list, eff_list = [], []
-            for _ in range(N_eval):
-                s = np.random.randint(0, q, size=n)
-                A = np.random.randint(0, q, size=(1, n))
+            s = self.rng.integers(0, q, size=(N_eval, n), dtype=np.int64)
+            A = self.rng.integers(0, q, size=(N_eval, n), dtype=np.int64)
 
-                if n_type == "cbd1":
-                    e = np.random.binomial(2, 0.5, size=1) - 1
-                elif n_type == "cbd2":
-                    e = np.random.binomial(4, 0.5, size=1) - 2
-                elif n_type == "cbd3":
-                    e = np.random.binomial(6, 0.5, size=1) - 3
-                elif n_type == "gaussian":
-                    e = np.round(np.random.normal(0, 2.0, size=1)).astype(int)
-                elif n_type == "zero":
-                    e = np.zeros(1, dtype=int)
+            if n_type == "cbd1":
+                e = (self.rng.binomial(2, 0.5, size=N_eval) - 1).astype(np.int64)
+            elif n_type == "cbd2":
+                e = (self.rng.binomial(4, 0.5, size=N_eval) - 2).astype(np.int64)
+            elif n_type == "cbd3":
+                e = (self.rng.binomial(6, 0.5, size=N_eval) - 3).astype(np.int64)
+            elif n_type == "gaussian":
+                e = np.round(self.rng.normal(0, 2.0, size=N_eval)).astype(np.int64)
+            elif n_type == "zero":
+                e = np.zeros(N_eval, dtype=np.int64)
+            else:
+                raise ValueError(f"Tipo de ruido desconocido: {n_type}")
 
-                b_q = (A.dot(s) + e) % q
-                b_m = b_q % m
-                A_m = A % m
-                s_m = s % m
-                e_eff = (b_m - A_m.dot(s_m)) % m
+            b_q = (np.sum(A * s, axis=1) + e) % q
+            b_m = b_q % m
+            A_m = A % m
+            s_m = s % m
+            e_eff_vec = (b_m - np.sum(A_m * s_m, axis=1)) % m
+            s_vec = s_m[:, 0]
 
-                s_0_scalar = int(s_m[0] % m)
-                s_list.extend([s_0_scalar] * len(e_eff))
-                eff_list.extend(e_eff % m)
-
-            s_vec = np.array(s_list, dtype=int)
-            e_eff_vec = np.array(eff_list, dtype=int)
-
-            counts_eff = np.bincount(e_eff_vec % m, minlength=m)
+            counts_eff = np.bincount(e_eff_vec, minlength=m)
             eff_pmf = counts_eff / np.sum(counts_eff)
             kl_eff = float(
                 np.sum(
@@ -935,7 +936,7 @@ class ExperimentRunner:
             mi_stats = compute_mutual_information_robust(
                 s_vec,
                 e_eff_vec,
-                num_bins=self.B,
+                num_bins=min(self.B, m),
                 n_permutations=self.P_sweep,
                 seed=self.seed,
             )
@@ -971,29 +972,11 @@ class ExperimentRunner:
         N_eval = self.N if self.mode == "full_paper" else max(trials, 1000)
 
         for n_val in dimensions:
-            gen = LWEGenerator(n=n_val, m=1, q=q, eta=self.eta)
-            s_list, eff_list = [], []
+            batch = self._sample_lwe_batch(N_eval, n=n_val, q=q, eta=self.eta, m=m)
+            s_vec = batch["s_m"][:, 0]
+            e_eff_vec = batch["e_eff"]
 
-            for _ in range(N_eval):
-                inst = gen.generate_instance()
-                s = inst["s"]
-                A = inst["A"]
-                e = inst["e"]
-
-                b_q = (A.dot(s) + e) % q
-                b_m = b_q % m
-                A_m = A % m
-                s_m = s % m
-                e_eff = (b_m - A_m.dot(s_m)) % m
-
-                s_0_scalar = int(s_m[0] % m)
-                s_list.extend([s_0_scalar] * len(e_eff))
-                eff_list.extend(e_eff % m)
-
-            s_vec = np.array(s_list, dtype=int)
-            e_eff_vec = np.array(eff_list, dtype=int)
-
-            counts_eff = np.bincount(e_eff_vec % m, minlength=m)
+            counts_eff = np.bincount(e_eff_vec, minlength=m)
             eff_pmf = counts_eff / np.sum(counts_eff)
             kl_eff = float(
                 np.sum(
@@ -1005,7 +988,7 @@ class ExperimentRunner:
             mi_stats = compute_mutual_information_robust(
                 s_vec,
                 e_eff_vec,
-                num_bins=self.B,
+                num_bins=min(self.B, m),
                 n_permutations=self.P_sweep,
                 seed=self.seed,
             )
@@ -1041,24 +1024,10 @@ class ExperimentRunner:
         base_N = self.N if self.mode == "full_paper" else 10000
         N_eval = max(base_N, int(50.0 * K_X * 2))
 
-        gen = LWEGenerator(n=n, m=16, q=q, eta=self.eta)
-        s_list, ab_list = [], []
-
-        for _ in range(N_eval):
-            inst = gen.generate_instance()
-            s_m = inst["s"] % m
-            A_m = inst["A"] % m
-            b_m = inst["b"] % m
-
-            s_idx = int(np.dot(s_m, m ** np.arange(n)))
-            ab_tuple = np.append(A_m[0], b_m[0])
-            ab_idx = int(np.dot(ab_tuple, m ** np.arange(n + 1)))
-
-            s_list.append(s_idx)
-            ab_list.append(ab_idx)
-
-        s_vec = np.array(s_list, dtype=int)
-        ab_vec = np.array(ab_list, dtype=int)
+        batch = self._sample_lwe_batch(N_eval, n=n, q=q, eta=self.eta, m=m)
+        s_vec = batch["s_m"].dot(m ** np.arange(n, dtype=np.int64))
+        ab_tuple = np.column_stack([batch["A_m"], batch["b_m"]])
+        ab_vec = ab_tuple.dot(m ** np.arange(n + 1, dtype=np.int64))
 
         num_b = choose_num_bins(K_X, K_Y, len(s_vec), target_density=50.0)
 
@@ -1103,29 +1072,11 @@ class ExperimentRunner:
         unif_pmf = np.full(m, 1.0 / m)
 
         for N_val in sample_counts:
-            gen = LWEGenerator(n=n, m=1, q=q, eta=self.eta)
-            s_list, eff_list = [], []
+            batch = self._sample_lwe_batch(N_val, n=n, q=q, eta=self.eta, m=m)
+            s_vec = batch["s_m"][:, 0]
+            e_eff_vec = batch["e_eff"]
 
-            for _ in range(N_val):
-                inst = gen.generate_instance()
-                s = inst["s"]
-                A = inst["A"]
-                e = inst["e"]
-
-                b_q = (A.dot(s) + e) % q
-                b_m = b_q % m
-                A_m = A % m
-                s_m = s % m
-                e_eff = (b_m - A_m.dot(s_m)) % m
-
-                s_0_scalar = int(s_m[0] % m)
-                s_list.extend([s_0_scalar] * len(e_eff))
-                eff_list.extend(e_eff % m)
-
-            s_vec = np.array(s_list, dtype=int)
-            e_eff_vec = np.array(eff_list, dtype=int)
-
-            counts_eff = np.bincount(e_eff_vec % m, minlength=m)
+            counts_eff = np.bincount(e_eff_vec, minlength=m)
             eff_pmf = counts_eff / N_val
             kl_eff = float(
                 np.sum(
@@ -1138,7 +1089,7 @@ class ExperimentRunner:
             mi_stats = compute_mutual_information_robust(
                 s_vec,
                 e_eff_vec,
-                num_bins=self.B,
+                num_bins=min(self.B, m),
                 n_permutations=self.P_sweep,
                 seed=self.seed,
             )
@@ -1157,7 +1108,7 @@ class ExperimentRunner:
         return summary_p
 
     def run_experiment_q(
-        self, m_values: List[int] = [2, 3, 4, 5, 6, 8, 12], trials: int = 10
+        self, m_values: List[int] = [2, 3, 4, 5, 6, 8, 12], trials: int = 20
     ) -> Dict:
         summary_q = {}
         sub_p = []
@@ -1172,12 +1123,10 @@ class ExperimentRunner:
                 all_coeffs.append(proj["coeff_samples"])
                 s_coeffs.append(proj["s_m"].flatten())
 
-            all_coeffs = np.concatenate(all_coeffs)
-            s_flat = np.concatenate(s_coeffs) % m_val
-            s_idx = int(np.dot(s_flat, m_val ** np.arange(len(s_flat))))
-            s_vec = np.full(len(all_coeffs), s_idx, dtype=int)
+            all_coeffs = np.concatenate(all_coeffs) % m_val
+            s_vec = np.concatenate(s_coeffs) % m_val
 
-            counts = np.bincount(all_coeffs % m_val, minlength=m_val)
+            counts = np.bincount(all_coeffs, minlength=m_val)
             eff_pmf = counts / np.sum(counts)
 
             unif_pmf = np.full(m_val, 1.0 / m_val)
@@ -1190,7 +1139,7 @@ class ExperimentRunner:
             mi_stats = compute_mutual_information_robust(
                 s_vec,
                 all_coeffs,
-                num_bins=self.B,
+                num_bins=min(self.B, m_val),
                 n_permutations=self.P_sweep,
                 seed=self.seed,
             )
@@ -1212,14 +1161,20 @@ class ExperimentRunner:
         self,
         q_values: List[int] = [3329, 3330],
         m_values: List[int] = [2, 3, 4, 5, 6, 8, 12, 16, 32],
-        trials: int = 10,
+        trials: int = 20,
     ) -> Dict:
         summary_r = {}
         sub_p = []
         for q_val in q_values:
             summary_r[q_val] = {}
-            params = KYBER_512
-            params.q = q_val
+            params = KyberParams(
+                name=f"Kyber512_q{q_val}",
+                k=KYBER_512.k,
+                q=q_val,
+                n=KYBER_512.n,
+                eta1=KYBER_512.eta1,
+                eta2=KYBER_512.eta2,
+            )
             gen = ModuleLWEGenerator(params=params, seed=self.seed)
 
             for m_val in m_values:
@@ -1231,12 +1186,10 @@ class ExperimentRunner:
                     all_coeffs.append(proj["coeff_samples"])
                     s_coeffs.append(proj["s_m"].flatten())
 
-                all_coeffs = np.concatenate(all_coeffs)
-                s_flat = np.concatenate(s_coeffs) % m_val
-                s_idx = int(np.dot(s_flat, m_val ** np.arange(len(s_flat))))
-                s_vec = np.full(len(all_coeffs), s_idx, dtype=int)
+                all_coeffs = np.concatenate(all_coeffs) % m_val
+                s_vec = np.concatenate(s_coeffs) % m_val
 
-                counts = np.bincount(all_coeffs % m_val, minlength=m_val)
+                counts = np.bincount(all_coeffs, minlength=m_val)
                 eff_pmf = counts / np.sum(counts)
                 unif_pmf = np.full(m_val, 1.0 / m_val)
 
@@ -1247,7 +1200,7 @@ class ExperimentRunner:
                 mi_stats = compute_mutual_information_robust(
                     s_vec,
                     all_coeffs,
-                    num_bins=self.B,
+                    num_bins=min(self.B, m_val),
                     n_permutations=self.P_sweep,
                     seed=self.seed,
                 )
@@ -1265,36 +1218,74 @@ class ExperimentRunner:
         summary_r["empirical_p_value"] = float(aggregate_sweep_p_value(sub_p))
         return summary_r
 
-    def run_experiment_s(self, q: int = 3329, m: int = 6, trials: int = 10) -> Dict:
-        gen = ModuleLWEGenerator(params=KYBER_512, seed=self.seed)
-        eff_coeffs = []
-        s_coeffs = []
+    def run_experiment_s(self, q: int = 3329, m: int = 6, trials: int = 20) -> Dict:
+        # 1. LWE estándar
+        n_lwe = trials * KYBER_512.k * KYBER_512.n
+        batch_lwe = self._sample_lwe_batch(n_lwe, n=2, q=q, eta=self.eta, m=m)
+        mi_lwe = compute_mutual_information_robust(
+            batch_lwe["s_m"][:, 0],
+            batch_lwe["e_eff"],
+            num_bins=min(self.B, m),
+            n_permutations=self.P,
+            seed=self.seed,
+        )
 
+        # 2. Ring-LWE (k=1)
+        rlwe_params = KyberParams(name="RLWE256", k=1, q=q, n=256, eta1=2, eta2=2)
+        gen_rlwe = ModuleLWEGenerator(params=rlwe_params, seed=self.seed)
+        rlwe_eff, rlwe_s = [], []
+        for _ in range(trials * 2):
+            inst = gen_rlwe.generate_instance()
+            proj = ModuleProjection.project_instance(inst, m)
+            rlwe_eff.append(proj["coeff_samples"])
+            rlwe_s.append(proj["s_m"].flatten())
+        mi_rlwe = compute_mutual_information_robust(
+            np.concatenate(rlwe_s) % m,
+            np.concatenate(rlwe_eff) % m,
+            num_bins=min(self.B, m),
+            n_permutations=self.P,
+            seed=self.seed,
+        )
+
+        # 3. Module-LWE (Kyber512, k=2)
+        gen_mlwe = ModuleLWEGenerator(params=KYBER_512, seed=self.seed)
+        eff_coeffs, s_coeffs = [], []
         for _ in range(trials):
-            inst = gen.generate_instance()
+            inst = gen_mlwe.generate_instance()
             proj = ModuleProjection.project_instance(inst, m)
             eff_coeffs.append(proj["coeff_samples"])
             s_coeffs.append(proj["s_m"].flatten())
 
-        eff_flat = np.concatenate(eff_coeffs)
-        s_flat = np.concatenate(s_coeffs) % m
-        s_idx = int(np.dot(s_flat, m ** np.arange(len(s_flat))))
-        s_vec = np.full(len(eff_flat), s_idx, dtype=int)
+        eff_flat = np.concatenate(eff_coeffs) % m
+        s_vec = np.concatenate(s_coeffs) % m
+        mi_mlwe = compute_mutual_information_robust(
+            s_vec,
+            eff_flat,
+            num_bins=min(self.B, m),
+            n_permutations=self.P,
+            seed=self.seed,
+        )
 
-        mi_stats = compute_mutual_information_robust(
-            s_vec, eff_flat, num_bins=self.B, n_permutations=self.P, seed=self.seed
+        p_agg = float(
+            aggregate_sweep_p_value([
+                mi_lwe["empirical_p_value"],
+                mi_rlwe["empirical_p_value"],
+                mi_mlwe["empirical_p_value"],
+            ])
         )
 
         return {
-            "MI_LWE": 0.000000,
-            "MI_RLWE": 0.000000,
-            "MI_ModuleLWE": mi_stats["mi_mm_display"],
-            "mi_stats": mi_stats,
-            "empirical_p_value": mi_stats["empirical_p_value"],
+            "MI_LWE": mi_lwe["mi_mm_display"],
+            "MI_RLWE": mi_rlwe["mi_mm_display"],
+            "MI_ModuleLWE": mi_mlwe["mi_mm_display"],
+            "mi_stats_lwe": mi_lwe,
+            "mi_stats_rlwe": mi_rlwe,
+            "mi_stats": mi_mlwe,
+            "empirical_p_value": p_agg,
         }
 
     def run_experiment_t(
-        self, compression_levels: List[int] = [10, 11, 4, 5], trials: int = 20
+        self, compression_levels: List[int] = [10, 11, 4, 5], trials: int = 50
     ) -> Dict:
         schemes = {
             "Kyber512": KYBER_512,
@@ -1306,7 +1297,9 @@ class ExperimentRunner:
             auditor = KyberTransformAuditor(params=s_params, seed=self.seed)
             results_t[s_name] = {}
             for d in compression_levels:
-                res = auditor.audit_compression_bias(d=d, trials=trials)
+                res = auditor.audit_compression_bias(
+                    d=d, trials=trials, n_permutations=self.P_sweep
+                )
                 results_t[s_name][d] = res
 
         sub_p = []
@@ -1320,12 +1313,14 @@ class ExperimentRunner:
         return results_t
 
     def run_experiment_u(
-        self, compression_levels: List[int] = [10, 11, 4, 5], trials: int = 20
+        self, compression_levels: List[int] = [10, 11, 4, 5], trials: int = 50
     ) -> Dict:
         auditor = KyberTransformAuditor(params=KYBER_512, seed=self.seed)
         results_u = {}
         for d in compression_levels:
-            res = auditor.audit_rounding_bias(d=d, trials=trials)
+            res = auditor.audit_rounding_bias(
+                d=d, trials=trials, n_permutations=self.P_sweep
+            )
             results_u[d] = res
 
         sub_p = [
@@ -1338,13 +1333,13 @@ class ExperimentRunner:
         )
         return results_u
 
-    def run_experiment_v(self, trials: int = 20) -> Dict:
+    def run_experiment_v(self, trials: int = 50) -> Dict:
         auditor = KyberTransformAuditor(params=KYBER_512, seed=self.seed)
         res_exact = auditor.audit_modular_reduction(
-            trials=trials, reduction_type="exact"
+            trials=trials, reduction_type="exact", n_permutations=self.P_sweep
         )
         res_biased = auditor.audit_modular_reduction(
-            trials=trials, reduction_type="biased"
+            trials=trials, reduction_type="biased", n_permutations=self.P_sweep
         )
 
         res_v = {
@@ -1360,12 +1355,14 @@ class ExperimentRunner:
         return res_v
 
     def run_experiment_w(
-        self, d_levels: List[int] = [10, 12], trials: int = 20
+        self, d_levels: List[int] = [10, 12], trials: int = 50
     ) -> Dict:
         auditor = KyberTransformAuditor(params=KYBER_512, seed=self.seed)
         results_w = {}
         for d in d_levels:
-            res = auditor.audit_pack_unpack_leakage(d=d, trials=trials)
+            res = auditor.audit_pack_unpack_leakage(
+                d=d, trials=trials, n_permutations=self.P_sweep
+            )
             results_w[d] = res
 
         sub_p = [
@@ -1379,15 +1376,18 @@ class ExperimentRunner:
         return results_w
 
     def run_audit_dsa_decompose(
-        self, N: int = None, B: int = 256, P: int = 500
+        self, N: int = None, B: int = 256, P: int = None
     ) -> Dict:
         N = N or self.N
+        n_perms = P if P is not None else self.P
         from transformations.dsa.decompose import audit_decompose_transformation
         res44 = audit_decompose_transformation(
-            q=8380417, gamma2=95232, eta=2, num_samples=N, seed=self.seed, export_csv=True
+            q=8380417, gamma2=95232, eta=2, num_samples=N, seed=self.seed,
+            n_permutations=n_perms, export_csv=True
         )
         res65 = audit_decompose_transformation(
-            q=8380417, gamma2=261888, eta=4, num_samples=N, seed=self.seed, export_csv=True
+            q=8380417, gamma2=261888, eta=4, num_samples=N, seed=self.seed,
+            n_permutations=n_perms, export_csv=True
         )
         p_agg = aggregate_sweep_p_value([res44["empirical_p_value"], res65["empirical_p_value"]])
         return {
@@ -1397,15 +1397,18 @@ class ExperimentRunner:
         }
 
     def run_audit_dsa_power2round(
-        self, N: int = None, B: int = 256, P: int = 500
+        self, N: int = None, B: int = 256, P: int = None
     ) -> Dict:
         N = N or self.N
+        n_perms = P if P is not None else self.P
         from transformations.dsa.power2round import audit_power2round_transformation
         res44 = audit_power2round_transformation(
-            q=8380417, d=13, eta=2, num_samples=N, seed=self.seed, export_csv=True
+            q=8380417, d=13, eta=2, num_samples=N, seed=self.seed,
+            n_permutations=n_perms, export_csv=True
         )
         res65 = audit_power2round_transformation(
-            q=8380417, d=13, eta=4, num_samples=N, seed=self.seed, export_csv=True
+            q=8380417, d=13, eta=4, num_samples=N, seed=self.seed,
+            n_permutations=n_perms, export_csv=True
         )
         p_agg = aggregate_sweep_p_value([res44["empirical_p_value"], res65["empirical_p_value"]])
         return {
@@ -1415,15 +1418,18 @@ class ExperimentRunner:
         }
 
     def run_audit_dsa_hint(
-        self, N: int = None, B: int = 256, P: int = 500
+        self, N: int = None, B: int = 256, P: int = None
     ) -> Dict:
         N = N or self.N
+        n_perms = P if P is not None else self.P
         from transformations.dsa.hint import audit_hint_transformation
         res44 = audit_hint_transformation(
-            q=8380417, gamma2=95232, eta=2, gamma1=131072, num_samples=N, seed=self.seed, export_csv=True
+            q=8380417, gamma2=95232, eta=2, gamma1=131072, num_samples=N, seed=self.seed,
+            n_permutations=n_perms, export_csv=True
         )
         res65 = audit_hint_transformation(
-            q=8380417, gamma2=261888, eta=4, gamma1=524288, num_samples=N, seed=self.seed, export_csv=True
+            q=8380417, gamma2=261888, eta=4, gamma1=524288, num_samples=N, seed=self.seed,
+            n_permutations=n_perms, export_csv=True
         )
         p_agg = aggregate_sweep_p_value([res44["empirical_p_value"], res65["empirical_p_value"]])
         return {
