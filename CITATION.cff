@@ -4,7 +4,7 @@ authors:
   - family-names: ""
     given-names: "Hackelman"
 title: "Modular Projection Effects in LWE, ML-KEM, and ML-DSA Implementation Audit"
-version: 2.0.0
+version: 2.1.0
 doi: 10.5281/zenodo.21622274
-date-released: 2026-07-28
+date-released: 2026-12-14
 url: "https://github.com/Hackelman1/pqc-statistical-auditor"

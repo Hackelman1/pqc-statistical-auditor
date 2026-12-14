@@ -1,3 +1,5 @@
+**Español** | [English](../en/probabilistic_model.md)
+
 # Modelo Probabilístico Completo de Proyecciones LWE
 
 Este documento formaliza el espacio de probabilidad $(\Omega, \mathcal{F}, P)$ y el grafo acíclico dirigido (DAG) de dependencias estocásticas para la proyección de instancias LWE desde un anillo modular $\mathbb{Z}_q$ hacia un anillo residual $\mathbb{Z}_m$.

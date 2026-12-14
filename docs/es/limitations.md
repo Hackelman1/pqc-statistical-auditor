@@ -1,8 +1,10 @@
-# Limitaciones Explícitas y Alcance Criptográfico del Framework (v2.0.0)
+**Español** | [English](../en/limitations.md)
+
+# Limitaciones Explícitas y Alcance Criptográfico del Framework (v2.1.0)
 
 **Proyecto:** `pqc-statistical-auditor`  
 **Autor:** Hackelman  
-**Versión:** 2.0.0  
+**Versión:** 2.1.0  
 
 ---
 

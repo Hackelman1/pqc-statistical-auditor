@@ -1,3 +1,5 @@
+**Español** | [English](../en/classification.md)
+
 # Clasificación General de Proyecciones LWE $\mathbb{Z}_q \to \mathbb{Z}_m$
 
 Este documento establece la taxonomía completa y la clasificación técnica del comportamiento del ruido efectivo observable $e_{\text{efectivo}} = (b_m - A_m s_m) \bmod m$ al proyectar instancias LWE desde un anillo primario $\mathbb{Z}_q$ hacia cualquier anillo modular objetivo $\mathbb{Z}_m$ ($m \ge 2$).

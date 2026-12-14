@@ -1,8 +1,10 @@
-# Integración Oficial de ML-KEM / Kyber (v2.0.0)
+**Español** | [English](../en/kyber_integration.md)
+
+# Integración Oficial de ML-KEM / Kyber (v2.1.0)
 
 **Proyecto:** `pqc-statistical-auditor`  
 **Autor:** Hackelman  
-**Versión:** 2.0.0  
+**Versión:** 2.1.0  
 
 ---
 

@@ -1,3 +1,5 @@
+**Español** | [English](../en/adversary_model.md)
+
 # Modelo Criptográfico de Adversario y Capacidades del Atacante
 
 Este documento define de forma explícita las capacidades, conocimiento y restricciones del modelo de adversario considerado en el **Framework de Evaluación de Proyecciones LWE**.

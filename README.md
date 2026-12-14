@@ -1,13 +1,13 @@
 **Español** | [English](README_ENG.md)
 
-# Framework de Evaluación y Auditoría Estadística de LWE / ML-KEM / ML-DSA (Release v2.0)
+# Framework de Evaluación y Auditoría Estadística de LWE / ML-KEM / ML-DSA (Release v2.1.0)
 [![DOI](https://zenodo.org/badge/1313642539.svg)](https://doi.org/10.5281/zenodo.21622274)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![Release v2.0.0](https://img.shields.io/badge/release-v2.0.0-green.svg)](https://github.com/Hackelman1/pqc-statistical-auditor)
+[![Release v2.1.0](https://img.shields.io/badge/release-v2.1.0-green.svg)](https://github.com/Hackelman1/pqc-statistical-auditor)
 
 
-Release oficial v2.0.0 del framework teórico y experimental para el análisis de uniformización estadística de ruido en Learning With Errors (LWE), Ring-LWE, Module-LWE y auditoría estadística integral de transformaciones reales de implementación en **ML-KEM (FIPS 203)** y **ML-DSA (FIPS 204)**.
+Release oficial v2.1.0 del framework teórico y experimental para el análisis de uniformización estadística de ruido en Learning With Errors (LWE), Ring-LWE, Module-LWE y auditoría estadística y temporal integral de transformaciones reales de implementación en **ML-KEM (FIPS 203)** y **ML-DSA (FIPS 204)**.
 
 ---
 
@@ -42,8 +42,10 @@ pqc-statistical-auditor/
 ├── transformations/             # Operaciones reales Kyber y ML-DSA (compresión, redondeo, hints)
 │   └── dsa/                     # Módulos de auditoría FIPS 204 (decompose, power2round, hint)
 ├── tests/                       # Suite de pruebas unitarias, regresión, controles y timing (62 tests)
-├── docs/                        # Documentación teórica y metodológica
-├── paper/                       # Manuscrito principal en Markdown (main.md)
+├── docs/                        # Documentación teórica y metodológica bilingüe
+│   ├── es/                      # 18 documentos en Español
+│   └── en/                      # 18 documents in English
+├── paper/                       # Manuscrito principal bilingüe (main.md / main_es.md)
 ├── results/                     # Datasets CSV y reporte consolidado generados al ejecutar
 ├── config/                      # Configuración centralizada YAML (default.yaml)
 ├── c_harness/                   # Implementación real C99 (Barrett CT vs vulnerable) y benchmark rdtscp
@@ -64,6 +66,7 @@ pqc-statistical-auditor/
 ├── README.md
 ├── README_ENG.md
 ├── CHANGELOG.md
+├── CHANGELOG_ENG.md
 ├── requirements.txt
 ├── LICENSE
 └── CITATION.cff
@@ -191,7 +194,7 @@ audit_timing("mi_traza_tiempo.csv")
   author = {Hackelman},
   title = {Modular Projection Effects and Implementation Audit in LWE, ML-KEM, and ML-DSA},
   year = {2026},
-  version = {2.0.0},
+  version = {2.1.0},
   url = {https://github.com/Hackelman1/pqc-statistical-auditor}
 }
 ```

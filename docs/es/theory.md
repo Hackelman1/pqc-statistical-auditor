@@ -1,3 +1,5 @@
+**Español** | [English](../en/theory.md)
+
 # Teorema de Uniformización Modular LWE y Caracterización del Ruido Proyectado
 
 ## 1. Introducción y Formulación General

@@ -1,6 +1,8 @@
+**Español** | [English](../en/final_theorem.md)
+
 # Manuscrito Técnico Formal: Teorema de Uniformización Modular en Proyecciones LWE $\mathbb{Z}_q \to \mathbb{Z}_m$
 
-**Autor**: Framework Experimental de Proyecciones LWE  
+**Autor**: Hackelman  
 **Fecha**: 2026-07-24  
 **Clasificación**: Criptografía Matemática / Análisis Estocástico de LWE  
 

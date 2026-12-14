@@ -1,3 +1,5 @@
+**Español** | [English](../en/module_lwe_extension.md)
+
 # Extensión Teórica a Module-LWE y Anillos de Polinomios
 
 ## 1. De LWE a Module-LWE

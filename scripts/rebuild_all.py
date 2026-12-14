@@ -7,14 +7,14 @@ from pathlib import Path
 
 def rebuild_all(mode: str | None = None):
     """
-    Script maestro de reconstrucción desde cero para la Release v2.0.
+    Script maestro de reconstrucción desde cero para la Release v2.1.0.
     """
     root_dir = Path(__file__).resolve().parent.parent
     os.chdir(root_dir)
     env = {**os.environ, "PYTHONPATH": str(root_dir)}
 
     print("==========================================================================")
-    print(" RECONSTRUCCIÓN COMPLETA Y VALIDACIÓN DESDE CERO (Release v2.0)")
+    print(" RECONSTRUCCIÓN COMPLETA Y VALIDACIÓN DESDE CERO (Release v2.1.0)")
     print("==========================================================================")
 
     # 1. Limpieza de resultados previos
@@ -105,12 +105,12 @@ def rebuild_all(mode: str | None = None):
 
     print("SUCCESS: Todos los artefactos fueron verificados e inspeccionados correctamente.")
     print("==========================================================================")
-    print(" RECONSTRUCCIÓN COMPLETA CONCLUIDA EXITOSAMENTE (Release v2.0 Listo)")
+    print(" RECONSTRUCCIÓN COMPLETA CONCLUIDA EXITOSAMENTE (Release v2.1.0 Listo)")
     print("==========================================================================")
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description="Reconstrucción completa desde cero (Release v2.0)")
+    parser = argparse.ArgumentParser(description="Reconstrucción completa desde cero (Release v2.1.0)")
     parser.add_argument(
         "--mode",
         choices=["fast_demo", "full_paper"],

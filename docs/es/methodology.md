@@ -1,8 +1,10 @@
-# Metodología de Auditoría Estadística de PQC (v2.0.0)
+**Español** | [English](../en/methodology.md)
+
+# Metodología de Auditoría Estadística de PQC (v2.1.0)
 
 **Proyecto:** `pqc-statistical-auditor`  
 **Autor:** Hackelman  
-**Versión:** 2.0.0  
+**Versión:** 2.1.0  
 **Ámbito:** ML-KEM (FIPS 203), ML-DSA (FIPS 204), LWE / Ring-LWE / Module-LWE  
 
 ---
