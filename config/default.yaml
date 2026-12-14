@@ -1,4 +1,4 @@
-# Configuración Centralizada del Framework LWE Modular Projection (v2.0)
+# Configuración Centralizada del Framework LWE Modular Projection (v2.1.0)
 
 mode: "full_paper" # Opciones: "fast_demo" | "full_paper"
 

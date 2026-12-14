@@ -1,3 +1,5 @@
+**Español** | [English](../en/kyber_transformations.md)
+
 # Modeler de Transformaciones Reales en ML-KEM / Kyber (`transformations/kyber_transformations.py`)
 
 ## 1. Introducción y Contexto Criptográfico
@@ -17,18 +19,18 @@ $$\text{Compress}_d(x) = \left\lceil \frac{2^d}{q} \cdot (x \bmod q) \right\rflo
 En Python:
 ```python
 def compress_q(x, q=3329, d=10):
-    scale = (1 << d) / float(q)
-    return np.round(scale * (x % q)).astype(int) % (1 << d)
+    x_arr = np.asarray(x, dtype=np.int64) % q
+    return (((x_arr << (d + 1)) + q) // (2 * q)) % (1 << d)
 ```
 
 ### 2.2 Descompresión ($\text{Decompress}_d$)
-La operación inversa aproxima el valor original en $\mathbb{Z}_q$ desde la representación comprimida de $d$ bits:
+La operación inversa aproxima el valor original en $\mathbb{Z}_q$ desde la representación comprimida de $d$ bits mediante aritmética entera exacta half-up:
 $$\text{Decompress}_d(y) = \left\lceil \frac{q}{2^d} \cdot y \right\rfloor \bmod q$$
 
 ```python
 def decompress_q(y, q=3329, d=10):
-    scale = float(q) / (1 << d)
-    return np.round(scale * y).astype(int) % q
+    y_arr = np.asarray(y, dtype=np.int64) % (1 << d)
+    return (((y_arr * q) + (1 << (d - 1))) >> d) % q
 ```
 
 ### 2.3 Reducción Modular Reales e Imprecisas

@@ -1,4 +1,6 @@
-# Sesgo de Compresión y Redondeo en ML-KEM / Kyber (`docs/compression_and_rounding_bias.md`)
+**Español** | [English](../en/compression_and_rounding_bias.md)
+
+# Sesgo de Compresión y Redondeo en ML-KEM / Kyber (`docs/es/compression_and_rounding_bias.md`)
 
 ## 1. Naturaleza Matemática de la Compresión
 

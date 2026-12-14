@@ -1,3 +1,5 @@
+**Español** | [English](../en/projection_security_analysis.md)
+
 # Análisis Criptográfico de Seguridad en Proyecciones Modulares
 
 ## Diagnóstico de Seguridad

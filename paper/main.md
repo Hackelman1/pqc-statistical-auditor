@@ -1,3 +1,5 @@
+[Español](main_es.md) | **English**
+
 # Modular Projection Effects in LWE: Algebraic Conditions for Statistical Noise Uniformization and Implementation Auditing in ML-KEM and ML-DSA
 
 **Author**: Hackelman  

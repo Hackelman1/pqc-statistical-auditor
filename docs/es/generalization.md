@@ -1,3 +1,5 @@
+**Español** | [English](../en/generalization.md)
+
 # Generalización Teórica: Proyecciones LWE desde $\mathbb{Z}_q$ a $\mathbb{Z}_m$ y la Estructura de Subgrupos
 
 ## 1. Formulación del Problema

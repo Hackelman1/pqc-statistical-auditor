@@ -1,13 +1,13 @@
 [Español](README.md) | **English**
 
-# Statistical Evaluation and Audit Framework for LWE / ML-KEM / ML-DSA (Release v2.0)
+# Statistical Evaluation and Audit Framework for LWE / ML-KEM / ML-DSA (Release v2.1.0)
 [![DOI](https://zenodo.org/badge/1313642539.svg)](https://doi.org/10.5281/zenodo.21622274)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![Release v2.0.0](https://img.shields.io/badge/release-v2.0.0-green.svg)](https://github.com/Hackelman1/pqc-statistical-auditor)
+[![Release v2.1.0](https://img.shields.io/badge/release-v2.1.0-green.svg)](https://github.com/Hackelman1/pqc-statistical-auditor)
 
 
-Official v2.0.0 release of the theoretical and experimental framework for analyzing statistical noise uniformization in Learning With Errors (LWE), Ring-LWE, Module-LWE, and comprehensive statistical auditing of real implementation transformations in **ML-KEM (FIPS 203)** and **ML-DSA (FIPS 204)**.
+Official v2.1.0 release of the theoretical and experimental framework for analyzing statistical noise uniformization in Learning With Errors (LWE), Ring-LWE, Module-LWE, and comprehensive statistical and timing auditing of real implementation transformations in **ML-KEM (FIPS 203)** and **ML-DSA (FIPS 204)**.
 
 ---
 
@@ -42,8 +42,10 @@ pqc-statistical-auditor/
 ├── transformations/             # Real Kyber and ML-DSA operations (compression, rounding, hints)
 │   └── dsa/                     # FIPS 204 audit modules (decompose, power2round, hint)
 ├── tests/                       # Automated unit, regression, control, and timing tests (62 tests)
-├── docs/                        # Theoretical and methodological documentation
-├── paper/                       # Main manuscript in Markdown (main.md)
+├── docs/                        # Bilingual theoretical and methodological documentation
+│   ├── es/                      # 18 documents in Spanish
+│   └── en/                      # 18 documents in English
+├── paper/                       # Bilingual main manuscript (main.md / main_es.md)
 ├── results/                     # Generated CSV datasets and consolidated summary report
 ├── config/                      # Centralized YAML configuration (default.yaml)
 ├── c_harness/                   # Real C99 implementation (Barrett CT vs vulnerable) & rdtscp bench
@@ -63,7 +65,8 @@ pqc-statistical-auditor/
 ├── auditor.py                   # Main audit, external trace, KAT, and TVLA timing interface
 ├── README.md                    # Spanish README
 ├── README_ENG.md                # English README
-├── CHANGELOG.md
+├── CHANGELOG.md                 # Spanish Changelog
+├── CHANGELOG_ENG.md             # English Changelog
 ├── requirements.txt
 ├── LICENSE
 └── CITATION.cff
@@ -191,7 +194,7 @@ audit_timing("my_timing_trace.csv")
   author = {Hackelman},
   title = {Modular Projection Effects and Implementation Audit in LWE, ML-KEM, and ML-DSA},
   year = {2026},
-  version = {2.0.0},
+  version = {2.1.0},
   url = {https://github.com/Hackelman1/pqc-statistical-auditor}
 }
 ```

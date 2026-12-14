@@ -1,8 +1,10 @@
-# Referencia de API y Esquema de Datos (v2.0.0)
+**Español** | [English](../en/api_reference.md)
+
+# Referencia de API y Esquema de Datos (v2.1.0)
 
 **Proyecto:** `pqc-statistical-auditor`  
 **Autor:** Hackelman  
-**Versión:** 2.0.0  
+**Versión:** 2.1.0  
 
 ---
 
@@ -71,7 +73,7 @@ Carga trazas 1D finitas en formato `.json` (arreglos numéricos o cadenas hexade
 ## 5. Validador de Conformidad NIST FIPS 203 / FIPS 204 (`src/kat_validator.py`) y `auditor.py`
 
 - `run_kat_validation(acvp_json_path=None) -> dict`: valida exhaustivamente `Compress_d`/`Decompress_d` mediante `fractions.Fraction`, `ByteEncode_d`/`ByteDecode_d`, `SamplePolyCBD_eta` + `PolynomialRing.poly_mul`, `Power2Round`, `Decompose` (incluyendo $r - r_0 = q - 1$) y `MakeHint`/`UseHint`, además de vectores externos opcionales mediante `validate_external_acvp_json(path)`.
-- En [`auditor.py`](../auditor.py): `SchemeAuditor.audit_trace`, `SchemeAuditor.run_positive_controls`, `SchemeAuditor.validate_kat` y sus equivalentes de nivel superior (`audit_trace`, `run_positive_controls`, `validate_kat`).
+- En [`auditor.py`](../../auditor.py): `SchemeAuditor.audit_trace`, `SchemeAuditor.run_positive_controls`, `SchemeAuditor.validate_kat` y sus equivalentes de nivel superior (`audit_trace`, `run_positive_controls`, `validate_kat`).
 
 ---
 
@@ -81,5 +83,5 @@ Carga trazas 1D finitas en formato `.json` (arreglos numéricos o cadenas hexade
 - **`audit_timing_arrays(classes, timings, percentiles=(100, 99, 95, 90, 75, 50), t_threshold=4.5, ...) -> dict`**: aplica recorte multi-percentil estilo *dudect* con agregación Bonferroni (`welch_p_value`), test de Kolmogorov-Smirnov (`ks_2samp`) e Información Mutua por permutación Add-One (`num_bins <= 64`) sobre el recorte 95%. Combina `tvla_leak_detected` ($|t| > 4.5$), `mi_leak_detected` ($p_{\text{MI}} \le \alpha$) y `ks_leak_detected` ($p_{\text{KS}} \le 10^{-5}$).
 - **`export_timing_trace`, `load_timing_trace`, `audit_timing_trace_file`, `audit_timing_directory`**: ingesta `.csv`/`.json`/`.npz` y control BH-FDR por lotes (`family_scope="timing_tvla_global"`).
 - **`run_timing_synthetic_controls(...) -> dict`**: valida 4 escenarios deterministas con picos pesados de SO (+4000 ciclos): limpio, desplazamiento de media tipo *KyberSlash*, rama bimodal y fuga pura de varianza (`TPR = 1.0`, `FPR = 0.0`).
-- **`validate_c_harness_kat()` y `run_c_harness_timing_audit(...)`**: compila [`c_harness/`](../c_harness/), verifica paridad bit a bit mediante `ctypes` frente a FIPS 203/204 de las variantes sin ramas (`kyber_compress_ct`, `mldsa_decompose_ct`) y vulnerables (`kyber_compress_vuln`, `mldsa_decompose_vuln`), y ejecuta benchmarks reales con `rdtscp` (`x86_64`).
-- En [`auditor.py`](../auditor.py): `SchemeAuditor.audit_timing`, `SchemeAuditor.run_timing_controls`, `SchemeAuditor.validate_c_harness_kat` y sus equivalentes globales (`audit_timing`, `run_timing_controls`, `validate_c_harness_kat`).
+- **`validate_c_harness_kat()` y `run_c_harness_timing_audit(...)`**: compila [`c_harness/`](../../c_harness/), verifica paridad bit a bit mediante `ctypes` frente a FIPS 203/204 de las variantes sin ramas (`kyber_compress_ct`, `mldsa_decompose_ct`) y vulnerables (`kyber_compress_vuln`, `mldsa_decompose_vuln`), y ejecuta benchmarks reales con `rdtscp` (`x86_64`).
+- En [`auditor.py`](../../auditor.py): `SchemeAuditor.audit_timing`, `SchemeAuditor.run_timing_controls`, `SchemeAuditor.validate_c_harness_kat` y sus equivalentes globales (`audit_timing`, `run_timing_controls`, `validate_c_harness_kat`).

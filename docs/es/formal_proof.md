@@ -1,3 +1,5 @@
+**Español** | [English](../en/formal_proof.md)
+
 # Demostración Matemática Formal: Distribución del Cociente de Wrapping y Teorema de Uniformización
 
 ## 1. Distribución Inducida del Cociente Modular $k$

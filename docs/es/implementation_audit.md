@@ -1,8 +1,10 @@
-# Auditoría de Transformaciones Nivel Implementación (v2.0.0)
+**Español** | [English](../en/implementation_audit.md)
+
+# Auditoría de Transformaciones Nivel Implementación (v2.1.0)
 
 **Proyecto:** `pqc-statistical-auditor`  
 **Autor:** Hackelman  
-**Versión:** 2.0.0  
+**Versión:** 2.1.0  
 
 ---
 
