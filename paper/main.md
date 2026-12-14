@@ -173,6 +173,16 @@ Table 1 presents the empirical audit metrics for FIPS 204 under $B = 256$ fixed 
 | **ML-DSA-44** | `MakeHint` | $\gamma_2=95232, \eta=2$ | $50000.0$ | $0.2189$ | $0.000000$ | $0.00000 \pm 0.00000$ | $0.9341$ | $0.6765$ | **PASS** |
 | **ML-DSA-65/87** | `MakeHint` | $\gamma_2=261888, \eta=4$ | $27777.8$ | $0.2468$ | $0.000011$ | $-0.00000 \pm 0.00001$ | $0.0798$ | $0.6765$ | **PASS** |
 
+### 7.4 Positive-Control Calibration, KAT Conformance, and C99 TVLA Timing Evaluation
+Because all $M = 23$ standardized configurations yield **PASS** under global BH-FDR control, validating the statistical power (sensitivity) of the auditor against known defects is essential to rule out false-negative masking:
+
+1. **Injected-Bug Positive Controls (`src/positive_controls.py`)**: Six defective variants spanning all three families—LWE subgroup collapse ($q = 3330, m = 6$), 10% secret-correlated LSB leakage in ML-KEM `Compress_4`, omitted ML-DSA rejection sampling, 10% sign-correlated faults in `Decompose` ($r_0$) and `Power2Round` ($t_0$), and 5% conditional leakage in `MakeHint` ($h$)—were evaluated alongside two matched clean negative controls under BH-FDR (`fast_demo`: $N = 10,000, P = 250, \alpha = 0.05$). The auditor achieved **TPR $= 100.0\%$ ($6/6$, $q \le 0.01062$)** and **FPR $= 0.0\%$ ($0/2$, $q \ge 0.23677$)**, and detected floor-truncation marginal bias in `Compress_10` ($\chi^2\; p = 6.30 \times 10^{-5}$ vs. unbiased exact FIPS 203 rounding).
+2. **Deterministic FIPS 203 / FIPS 204 KAT Conformance (`src/kat_validator.py`)**: Exact rational-arithmetic (`fractions.Fraction`) and `SHAKE256`-seeded validation verified 5/5 conformance suites ($40,321$ vectors) covering `Compress_d`/`Decompress_d`, `ByteEncode_d`/`ByteDecode_d`, `SamplePolyCBD`, negacyclic ring multiplication, `Power2Round`, `Decompose` (including $r - r_0 = q - 1$), and `MakeHint`/`UseHint`, alongside external ACVP JSON and external trace ingestion (`src/trace_auditor.py`).
+3. **Timing Side-Channel Evaluation on Real C99 Implementations (`src/timing_auditor.py`, `c_harness/`)**: To extend auditing beyond data values to software execution time, we implemented branchless constant-time Barrett variants (`kyber_compress_ct`, `mldsa_decompose_ct`) and bit-identical vulnerable variants (`kyber_compress_vuln` with early-exit restoring division modeling KyberSlash, and `mldsa_decompose_vuln` with data-dependent subtraction loops) in C99, verified 100% KAT parity across $24,897$ C vectors via `ctypes`, and evaluated CPU cycle traces (`rdtscp`, $N = 10,000, \text{reps} = 64, P = 200$) using *dudect*-style multi-percentile Welch $t$-tests ($|t| > 4.5$), Kolmogorov-Smirnov, and permutation MI:
+   - **`kyber_compress`**: `ct` achieved $\max |t| = 1.28$ ($I_{\text{MM}} = 0.00035$ bits, **PASS**) vs. `vuln` $\max |t| = 2079.04$ ($I_{\text{MM}} = 0.99642$ bits, **WARNING**, separation ratio $1627.87\times$).
+   - **`mldsa_decompose`**: `ct` achieved $\max |t| = 1.35$ ($I_{\text{MM}} = 0.00000$ bits, **PASS**) vs. `vuln` $\max |t| = 1828.67$ ($I_{\text{MM}} = 0.99634$ bits, **WARNING**, separation ratio $1355.64\times$).
+   - Four deterministic synthetic timing controls injected with heavy OS interrupt spikes ($+4000$ cycles) confirmed **TPR $= 100.0\%$ ($3/3$)** and **FPR $= 0.0\%$ ($0/1$)**, including variance-only leakage caught by KS and permutation MI.
+
 ---
 
 ## 8. Security Interpretation
@@ -184,13 +194,13 @@ Our findings demonstrate that projecting LWE/M-LWE samples to $\mathbb{Z}_m$ whe
 1. **Does not constitute a security break** of ML-KEM, ML-DSA, or Falcon.
 2. **Conditional Independence Criterion**: The mathematical contraction theorem relies on modular boundary decoupling of $A s \bmod q$ ($s \ne 0$) to bound the total variation coupling distance to independent product distributions by $2\eta/q$ (Section 4.2).
 3. **Internal Bonferroni Aggregation and Global FDR Control**: Parameter sweeps across $K$ subconfigurations are aggregated via internal Bonferroni adjustment ($\tilde{p}_m = \min(K_m \cdot p_{\min}, 1.0)$), ensuring stochastically conservative inputs ($P(\tilde{p} \le t) \le t$) across the $M = 23$ leakage hypothesis family (16 LWE + 4 ML-KEM + 3 ML-DSA). Benjamini-Hochberg FDR control is applied globally to this family, converging to exact FWER control under $\mathbb{H}_0^{\text{global}}$. Marginal uniformity tests ($\chi^2$) form a separate family and are reported independently. All adjusted leakage $q$-values exceed $0.67$, confirming zero statistical leakage.
-4. **Statistical Threat Model**: Restricted to observable data distributions and algorithmic outputs. Physical side-channel attacks (DPA, SPA, microarchitectural timing) remain outside this mathematical data-model audit.
+4. **Statistical and Software-Timing Threat Model**: Data-level audits cover observable numeric outputs and external traces, while the TVLA/*dudect* module audits CPU-cycle timing leakage of isolated C99 arithmetic primitives (`Compress_d`, `Decompose`). Physical power/EM side-channel attacks (DPA, SPA), fault injection, and end-to-end protocol auditing across full NTT/KeyGen/Encaps/Decaps/Sign loops remain outside the scope of this work.
 5. **Methodological Power Limitation in Exp K ($n=4$)**: For the multivariate evaluation in dimension $n=4$, the power to characterize fine-grained cell-level leakage is bounded by available sample size ($N=500,000$). The PASS result reflects absence of detectable leakage at the achievable adaptive binning resolution ($B=7$), not an exhaustive characterization of the complete 1296 native states.
 
 ---
 
 ## 10. Conclusion
-The LWE Modular Uniformization Theorem establishes that modular projections $\mathbb{Z}_q \to \mathbb{Z}_m$ uniformize effective noise if and only if $\gcd(q, m) = 1$ and $k \bmod m$ is sufficiently uniform. Extending the framework to implementation-level transformations in ML-KEM (FIPS 203) and ML-DSA (FIPS 204) confirms that compression, rounding, decomposition, and hint generation preserve statistical noise independence and introduce zero secret leakage towards statistical adversaries.
+The LWE Modular Uniformization Theorem establishes that modular projections $\mathbb{Z}_q \to \mathbb{Z}_m$ uniformize effective noise if and only if $\gcd(q, m) = 1$ and $k \bmod m$ is sufficiently uniform. Extending the framework to implementation-level transformations in ML-KEM (FIPS 203) and ML-DSA (FIPS 204)—backed by calibrated positive controls, deterministic KAT conformance, and TVLA/*dudect* timing evaluation on real C99 code—confirms that standard compression, rounding, decomposition, and hint operations preserve statistical independence while enabling reproducible detection of implementation defects.
 
 ---
 
@@ -202,3 +212,4 @@ The LWE Modular Uniformization Theorem establishes that modular projections $\ma
 5. G. A. Miller. "Note on the bias of information measures." *Information Theory in Psychology: Problems and Methods*, II-B:95–100, 1955.
 6. B. Phipson and G. K. Smyth. "Permutation p-values should never be zero: calculating exact p-values when permutations are randomly drawn." *Statistical Applications in Genetics and Molecular Biology*, 9(1):Article 39, 2010.
 7. Y. Benjamini and Y. Hochberg. "Controlling the false discovery rate: a practical and powerful approach to multiple testing." *Journal of the Royal Statistical Society: Series B (Methodological)*, 57(1):289–300, 1995.
+8. O. Reparaz, J. Balasch, and I. Verbauwhede. "Dude, is my code constant time?" *Design, Automation & Test in Europe (DATE)*, pp. 1697–1702, 2017.
