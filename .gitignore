@@ -35,3 +35,7 @@ ENV/
 # OS specific
 .DS_Store
 Thumbs.db
+
+# C harness build artifacts
+c_harness/pqc_timing_bench
+c_harness/*.o

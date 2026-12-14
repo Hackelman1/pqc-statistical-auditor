@@ -48,6 +48,10 @@ jobs:
       run: |
         python scripts/run_positive_controls.py --mode fast_demo --no-export
 
+    - name: Run deterministic timing side-channel synthetic controls (TVLA/dudect)
+      run: |
+        python scripts/audit_timing.py --synthetic-controls
+
     - name: Smoke test & clean working tree check
       run: |
         python -c "import auditor; print('Auditor module loaded successfully')"
@@ -101,6 +105,12 @@ jobs:
         python scripts/audit_trace.py --generate-sample /tmp/sample_trace.json
         python scripts/audit_trace.py --input /tmp/sample_trace.json --n-permutations 100 --fail-on-leakage
         rm -f /tmp/sample_trace.json
+
+    - name: Build and audit C harness timing side-channels (KAT + TVLA)
+      run: |
+        make -C c_harness
+        python scripts/audit_timing.py --c-harness --operation all --samples 8000 --reps 64
+        make -C c_harness clean
 
     - name: Upload fast_demo results artifacts
       uses: actions/upload-artifact@v4

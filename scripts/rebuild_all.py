@@ -58,6 +58,18 @@ def rebuild_all(mode: str | None = None):
         print(f"ERROR en benchmark de controles positivos: {res_pc.stderr}")
         sys.exit(1)
 
+    timing_script = root_dir / "scripts" / "audit_timing.py"
+    res_timing = subprocess.run(
+        [sys.executable, str(timing_script), "--synthetic-controls"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    print(res_timing.stdout)
+    if res_timing.returncode != 0:
+        print(f"ERROR en controles sintéticos temporales TVLA: {res_timing.stderr}")
+        sys.exit(1)
+
     # 4. Ejecución de la suite completa (M=23)
     print("\n[Paso 4/5] Ejecutando suite de experimentos y auditorías (run_all_experiments.py)...")
     runner_script = root_dir / "run_all_experiments.py"

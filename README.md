@@ -41,20 +41,26 @@ pqc-statistical-auditor/
 │   └── module_lwe/              # Kyber512, Kyber768, Kyber1024 y KyberTransformAuditor
 ├── transformations/             # Operaciones reales Kyber y ML-DSA (compresión, redondeo, hints)
 │   └── dsa/                     # Módulos de auditoría FIPS 204 (decompose, power2round, hint)
-├── tests/                       # Suite de pruebas unitarias, regresión y controles (52 tests)
+├── tests/                       # Suite de pruebas unitarias, regresión, controles y timing (62 tests)
 ├── docs/                        # Documentación teórica y metodológica
 ├── paper/                       # Manuscrito principal en Markdown (main.md)
 ├── results/                     # Datasets CSV y reporte consolidado generados al ejecutar
 ├── config/                      # Configuración centralizada YAML (default.yaml)
-├── scripts/                     # Scripts de reconstrucción, controles, trazas y conformidad KAT
+├── c_harness/                   # Implementación real C99 (Barrett CT vs vulnerable) y benchmark rdtscp
+│   ├── pqc_ops.h
+│   ├── pqc_ops.c
+│   ├── pqc_timing_bench.c
+│   └── Makefile
+├── scripts/                     # Scripts de reconstrucción, controles, trazas, KATs y timing
 │   ├── clean_results.py
 │   ├── rebuild_all.py
 │   ├── run_positive_controls.py
 │   ├── audit_trace.py
+│   ├── audit_timing.py
 │   └── validate_kat.py
-├── .github/workflows/ci.yml     # CI multi-versión (Python 3.10-3.12), KAT, controles y E2E
+├── .github/workflows/ci.yml     # CI multi-versión (Python 3.10-3.12), KAT, controles, timing y E2E
 ├── run_all_experiments.py       # Punto de entrada único para los experimentos (M=23)
-├── auditor.py                   # Interfaz principal de auditoría, trazas y validación KAT
+├── auditor.py                   # Interfaz principal de auditoría, trazas, KATs y timing TVLA
 ├── README.md
 ├── README_ENG.md
 ├── CHANGELOG.md
@@ -78,7 +84,7 @@ pip install -r requirements.txt
 ## 4. Ejecución y Reproducibilidad
 
 ### Reproducción Automatizada Completa Desde Cero (5 pasos)
-Para limpiar resultados previos, ejecutar los 52 tests, validar conformidad KAT FIPS 203/204, verificar controles positivos, correr el pipeline completo ($M=23$) y regenerar los 5 artefactos:
+Para limpiar resultados previos, ejecutar los 62 tests, validar conformidad KAT FIPS 203/204, verificar controles positivos y controles temporales TVLA, correr el pipeline completo ($M=23$) y regenerar los 5 artefactos:
 
 ```bash
 python scripts/rebuild_all.py --mode fast_demo   # o --mode full_paper
@@ -90,6 +96,21 @@ Valida la sensibilidad del auditor frente a 6 fallos criptográficos inyectados 
 ```bash
 python scripts/run_positive_controls.py --mode fast_demo --power-curve
 ```
+
+### Auditoría de Canal Lateral Temporal (TVLA / *dudect*) y Harness Real en C
+Mide ciclos reales en C99 (`rdtscp` en `x86_64`, fallback `CLOCK_MONOTONIC`) contrastando variantes constante en tiempo (Barrett sin ramas) frente a implementaciones vulnerables (*KyberSlash* / división restauradora y bucles dependientes de datos) mediante test $t$ de Welch multi-percentil, Kolmogorov-Smirnov e Información Mutua por permutación:
+
+```bash
+# Controles sintéticos deterministas con picos de SO (+4000 ciclos)
+python scripts/audit_timing.py --synthetic-controls
+
+# Compilación, paridad KAT y auditoría TVLA real en vivo (kyber_compress y mldsa_decompose)
+python scripts/audit_timing.py --c-harness --operation all --samples 10000 --reps 64
+
+# Auditar archivo o directorio externo de latencias (.csv / .json / .npz)
+python scripts/audit_timing.py --input ruta/traza_tiempo.csv --fail-on-leakage
+```
+> *Nota*: En hardware dedicado (*bare-metal*) puedes añadir `--strict-ct` para exigir `PASS` estricto en las variantes `ct`; en runners compartidos o VMs con *jitter* de hipervisor, los hard-gates de CI validan la paridad KAT exacta en C, los controles sintéticos deterministas y la detección inequívoca de las variantes `vuln`.
 
 ### Auditoría de Trazas Externas Reales (`.json`, `.csv`, `.npz`, hex FIPS 203)
 Permite ingestar trazas generadas por implementaciones externas (`pq-crystals`, `liboqs` o bancos propios):
@@ -107,15 +128,26 @@ python scripts/validate_kat.py [--acvp-json vectores_acvp.json]
 
 ### Invocación de la Auditoría Estadística Directa
 ```python
-from auditor import analyze_scheme, audit_trace, run_positive_controls, validate_kat
+from auditor import (
+    analyze_scheme,
+    audit_trace,
+    run_positive_controls,
+    validate_kat,
+    audit_timing,
+    run_timing_controls,
+    validate_c_harness_kat,
+)
 
 # Auditoría de compresión d=10 en Kyber512
 analyze_scheme(scheme="Kyber512", transformation="compression", parameters={"d": 10})
 
-# Validación KAT y benchmark de controles positivos
+# Validación KAT, controles positivos, trazas externas y canal temporal TVLA/C
 validate_kat()
 run_positive_controls(mode="fast_demo")
 audit_trace("mi_traza.json", unpack_d=10)
+validate_c_harness_kat()
+run_timing_controls()
+audit_timing("mi_traza_tiempo.csv")
 ```
 
 ---
@@ -145,10 +177,10 @@ audit_trace("mi_traza.json", unpack_d=10)
 
 - **SÍ Demuestra**:
   - Que las proyecciones modulares con $\gcd(q, m) = 1$ destruyen la estructura estadística observada del ruido bajo la condición de independencia estructural ($e \bmod m \perp\!\!\!\perp -k q \bmod m$) verificada con probabilidad $\ge 1 - 2\eta/q$ (despreciable, $10^{-3}$ a $10^{-7}$ según el esquema, para $s \ne 0$) por desacoplamiento en la frontera de envolvente modular (ver Sección 4.2 del paper).
-  - Que las transformaciones reales de compresión, redondeo, descomposición y generación de pistas en Kyber (FIPS 203) y ML-DSA (FIPS 204) conservan una alta uniformidad y no aportan ventaja estadística al atacante.
+  - Que las transformaciones reales de compresión, redondeo, descomposición y generación de pistas en Kyber (FIPS 203) y ML-DSA (FIPS 204) conservan una alta uniformidad y no aportan ventaja estadística al atacante, y que el motor temporal TVLA/*dudect* distingue implementaciones C constante en tiempo de variantes vulnerables en ciclos reales de CPU.
 - **NO Demuestra**:
   - Una ruptura de la seguridad criptográfica de ML-KEM / Kyber (FIPS 203) o ML-DSA / Dilithium (FIPS 204).
-  - Vulnerabilidades de canal lateral físico (SPA/DPA) fuera del modelo estadístico de datos.
+  - Vulnerabilidades físicas de consumo o radiación electromagnética (SPA/DPA) ni cobertura completa de protocolos NTT/KeyGen/Encaps/Decaps/Sign de extremo a extremo.
 
 ---
 
