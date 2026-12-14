@@ -7,6 +7,25 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ---
 
+## [2.1.0] - 2026-12-14
+
+### Añadido
+- **Benchmark de Controles Positivos y Potencia Estadística** (`src/positive_controls.py`, `scripts/run_positive_controls.py`): 6 controles con fallos criptográficos inyectados (`PC_LWE_SubgroupCollapse`, `PC_KEM_CompressBitLeak`, `PC_DSA_MissingRejection`, `PC_DSA_DecomposeSignLeak`, `PC_DSA_Power2RoundLeak`, `PC_DSA_MakeHintLeak`) emparejados con 2 controles negativos limpios bajo BH-FDR (`TPR = 100.0%`, `FPR = 0.0%`), curva de potencia empírica y verificación de sesgo marginal `floor` vs redondeo exacto en ML-KEM.
+- **Auditoría de Trazas Externas** (`src/trace_auditor.py`, `scripts/audit_trace.py`): ingesta de archivos y directorios en `.json` (incluyendo payloads hexadecimales FIPS 203 `observation_hex`/`ciphertext_hex`/`public_key_hex`), `.csv` y `.npz`, con guarda contra secretos constantes, contraste de fuga por permutación y control BH-FDR por lotes.
+- **Validador Determinista de Conformidad NIST FIPS 203 y FIPS 204** (`src/kat_validator.py`, `scripts/validate_kat.py`): verificación aritmética exacta mediante `fractions.Fraction` y `hashlib.shake_256` sobre las 5 suites canónicas (`40,321` vectores totales) y soporte para vectores externos ACVP JSON (`--acvp-json`).
+- **Auditoría de Canal Lateral Temporal TVLA/*dudect* y Harness Real en C99** (`src/timing_auditor.py`, `scripts/audit_timing.py`, `c_harness/`): implementaciones C99 sin ramas (Barrett constante en tiempo) frente a variantes vulnerables bit-idénticas (*KyberSlash* / división restauradora y bucles dependientes de datos) para ML-KEM `Compress_d` y ML-DSA `Decompose`, benchmark `rdtscp`/`CLOCK_MONOTONIC`, test $t$ de Welch multi-percentil estilo *dudect*, KS, MI por permutación y 4 controles temporales sintéticos deterministas (`TPR = 100.0%`, `FPR = 0.0%`).
+- **Integración API, Reconstrucción E2E y CI**: nuevos puntos de entrada en `auditor.py` (`audit_trace`, `run_positive_controls`, `validate_kat`, `audit_timing`, `run_timing_controls`, `validate_c_harness_kat`), reconstrucción desde cero en 5 pasos en `scripts/rebuild_all.py`, y workflow de GitHub Actions multi-versión (`Python 3.10–3.12` + job `e2e-rebuild` con compilación y auditoría real en C).
+- **Suite de Pruebas Expandida**: cobertura ampliada de 28 a **62 pruebas automatizadas** (`tests/test_audit_regressions.py`, `tests/test_positive_controls.py`, `tests/test_trace_and_kat.py`, `tests/test_timing_and_c_harness.py`).
+
+### Cambiado
+- **Unificación de Autoría y Dependencias**: autoría unificada como `Hackelman` en todo el repositorio y retirada de la dependencia no utilizada `matplotlib>=3.7.0` de `requirements.txt`.
+- **Vectorización y Configuración**: multiplicación polinómica y proyección modular vectorizadas en `int64`, soporte de `--mode fast_demo|full_paper` leyendo `config/default.yaml`, y sincronización completa de `paper/main.md`, `README.md`, `README_ENG.md` y `docs/`.
+
+### Corregido
+- **Auditoría General de Consistencia Teoría–Código**: corrección del estado RNG en `ModuleLWEGenerator`, signo de la convolución circular ($-k q \bmod m$), redondeo entero exacto FIPS 203 half-up (`decompress_q(1, 3329, 1) == 1665`), alineación de `audit_pack_unpack_leakage`, clasificación estadística en `audit_modular_reduction`, `KeyError` en `Exp_H`, vectores secretos no degenerados en LWE, desempate uniforme en `MLEAttacker`, y homogeneidad espacial en 100 bloques (`ddof=1`) para `DSA_MakeHint`.
+
+---
+
 ## [2.0.0] - 2026-07-28
 
 ### Añadido
